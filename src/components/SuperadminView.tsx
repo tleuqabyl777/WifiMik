@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Building2,
+  CheckCircle2,
   CreditCard,
   Eye,
+  Landmark,
+  Lock,
   PlusCircle,
   RefreshCw,
   Router,
   Save,
   Shield,
+  ShieldCheck,
   TrendingUp,
   UserPlus,
   Users,
@@ -17,9 +21,11 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import type {
   AccountStatus,
+  PaymentGatewayConfig,
   PlanId,
   PublicUser,
   SaaSPlan,
+  SecurityStatusSummary,
   SuperadminOverview,
   TenantSummary,
   UserLanguage,
@@ -34,7 +40,7 @@ export interface SuperadminViewProps {
   notify: (message: string, isError?: boolean) => void;
 }
 
-type SuperadminTab = 'tenants' | 'users' | 'plans';
+type SuperadminTab = 'tenants' | 'users' | 'plans' | 'gateways';
 
 function formatKzt(value: number): string {
   return `${Math.round(value).toLocaleString('ru-RU')} ₸`;
@@ -53,6 +59,12 @@ export function SuperadminView({
   const [overview, setOverview] = useState<SuperadminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  // Payment Gateways & Security Posture state
+  const [gateways, setGateways] = useState<PaymentGatewayConfig | null>(null);
+  const [fpSecretInput, setFpSecretInput] = useState('');
+  const [bccSecretInput, setBccSecretInput] = useState('');
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatusSummary | null>(null);
 
   // Balance adjustment modal state
   const [adjustTarget, setAdjustTarget] = useState<TenantSummary | null>(null);
@@ -82,11 +94,30 @@ export function SuperadminView({
     }
   }, []);
 
+  const loadGatewaysAndSecurity = useCallback(async () => {
+    try {
+      const [gwRes, secRes] = await Promise.all([
+        api.getPaymentGateways(),
+        api.getSecurityStatus(),
+      ]);
+      setGateways(gwRes.paymentGateways);
+      setSecurityStatus(secRes);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('common.error'), true);
+    }
+  }, [notify, t]);
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.getSuperadminOverview();
+      const [data, gwRes, secRes] = await Promise.all([
+        api.getSuperadminOverview(),
+        api.getPaymentGateways(),
+        api.getSecurityStatus(),
+      ]);
       applyOverview(data);
+      setGateways(gwRes.paymentGateways);
+      setSecurityStatus(secRes);
     } catch (err) {
       notify(err instanceof Error ? err.message : t('common.error'), true);
     } finally {
@@ -96,11 +127,16 @@ export function SuperadminView({
 
   useEffect(() => {
     let active = true;
-    api
-      .getSuperadminOverview()
-      .then((data) => {
+    Promise.all([
+      api.getSuperadminOverview(),
+      api.getPaymentGateways(),
+      api.getSecurityStatus(),
+    ])
+      .then(([data, gwRes, secRes]) => {
         if (active) {
           applyOverview(data);
+          setGateways(gwRes.paymentGateways);
+          setSecurityStatus(secRes);
         }
       })
       .catch((err) => {
@@ -117,6 +153,40 @@ export function SuperadminView({
       active = false;
     };
   }, [applyOverview, notify, t]);
+
+  const handleSaveGateways = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!gateways) return;
+    setBusyKey('save-gateways');
+    try {
+      const res = await api.savePaymentGateways({
+        freedompay: {
+          enabled: gateways.freedompay.enabled,
+          merchantId: gateways.freedompay.merchantId,
+          testMode: gateways.freedompay.testMode,
+          callbackUrl: gateways.freedompay.callbackUrl,
+          ...(fpSecretInput.trim() ? { secretKey: fpSecretInput.trim() } : {}),
+        },
+        bcc: {
+          enabled: gateways.bcc.enabled,
+          merchantId: gateways.bcc.merchantId,
+          terminalId: gateways.bcc.terminalId,
+          testMode: gateways.bcc.testMode,
+          callbackUrl: gateways.bcc.callbackUrl,
+          ...(bccSecretInput.trim() ? { secretKey: bccSecretInput.trim() } : {}),
+        },
+      });
+      setGateways(res.paymentGateways);
+      setFpSecretInput('');
+      setBccSecretInput('');
+      await onRefreshState();
+      notify('Настройки платёжных шлюзов Freedom Pay и БЦК сохранены.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('common.error'), true);
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const handleToggleTenantStatus = async (tenant: TenantSummary) => {
     const nextStatus: AccountStatus = tenant.status === 'active' ? 'suspended' : 'active';
@@ -332,6 +402,18 @@ export function SuperadminView({
           >
             <CreditCard size={15} />
             {t('superadmin.plansTab')} ({overview?.plans.length ?? 0})
+          </button>
+          <button
+            id="sa-tab-gateways"
+            type="button"
+            className={`tab-btn ${tab === 'gateways' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('gateways');
+              void loadGatewaysAndSecurity();
+            }}
+          >
+            <ShieldCheck size={15} />
+            Платёжные шлюзы и Безопасность
           </button>
         </div>
 
@@ -804,6 +886,365 @@ export function SuperadminView({
             })}
           </div>
         </section>
+      )}
+
+      {/* TAB 4: PAYMENT GATEWAYS (FREEDOM PAY & БЦК) & CYBERSECURITY POSTURE */}
+      {tab === 'gateways' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <form onSubmit={handleSaveGateways} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="grid-2">
+              {/* Freedom Pay Card */}
+              <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="card-header" style={{ marginBottom: 0 }}>
+                  <div>
+                    <h2 className="card-title">Freedom Pay (РК)</h2>
+                    <p className="card-desc">
+                      Эквайринг банковских карт Visa/Mastercard, Apple Pay, Google Pay · HMAC-SHA256
+                    </p>
+                  </div>
+                  <ShieldCheck size={18} style={{ color: 'var(--brand)' }} />
+                </div>
+
+                {gateways && (
+                  <>
+                    <div className="toggle-row">
+                      <div>
+                        <div className="toggle-title">Включить Freedom Pay</div>
+                        <div className="toggle-sub">Показывать Freedom Pay на странице биллинга</div>
+                      </div>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          checked={gateways.freedompay.enabled}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              freedompay: { ...gateways.freedompay, enabled: e.target.checked },
+                            })
+                          }
+                        />
+                        <span className="switch-slider" />
+                      </label>
+                    </div>
+
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="sa-fp-merchant">
+                        Merchant ID (pg_merchant_id)
+                      </label>
+                      <input
+                        id="sa-fp-merchant"
+                        className="input mono"
+                        value={gateways.freedompay.merchantId}
+                        onChange={(e) =>
+                          setGateways({
+                            ...gateways,
+                            freedompay: { ...gateways.freedompay, merchantId: e.target.value },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="sa-fp-secret">
+                        Secret Key (HMAC-SHA256){' '}
+                        {gateways.freedompay.hasSecretKey && (
+                          <span className="badge badge-success" style={{ marginLeft: 6 }}>
+                            Настроен ({gateways.freedompay.secretKey})
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        id="sa-fp-secret"
+                        type="password"
+                        className="input mono"
+                        placeholder="Оставьте пустым, чтобы не менять текущий ключ"
+                        value={fpSecretInput}
+                        onChange={(e) => setFpSecretInput(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="sa-fp-webhook">
+                        Webhook Callback URL
+                      </label>
+                      <input
+                        id="sa-fp-webhook"
+                        className="input mono"
+                        value={gateways.freedompay.callbackUrl}
+                        onChange={(e) =>
+                          setGateways({
+                            ...gateways,
+                            freedompay: { ...gateways.freedompay, callbackUrl: e.target.value },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="toggle-row">
+                      <div>
+                        <div className="toggle-title">Тестовый режим (Sandbox)</div>
+                        <div className="toggle-sub">
+                          Разрешает интерактивное подтверждение платежей без реального списания
+                        </div>
+                      </div>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          checked={gateways.freedompay.testMode}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              freedompay: { ...gateways.freedompay, testMode: e.target.checked },
+                            })
+                          }
+                        />
+                        <span className="switch-slider" />
+                      </label>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              {/* Банк ЦентрКредит (БЦК) Card */}
+              <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="card-header" style={{ marginBottom: 0 }}>
+                  <div>
+                    <h2 className="card-title">Банк ЦентрКредит (БЦК / ePay)</h2>
+                    <p className="card-desc">
+                      Интернет-эквайринг BCC.kz · 3-D Secure и защищённые HMAC-вебхуки
+                    </p>
+                  </div>
+                  <Landmark size={18} style={{ color: 'var(--info)' }} />
+                </div>
+
+                {gateways && (
+                  <>
+                    <div className="toggle-row">
+                      <div>
+                        <div className="toggle-title">Включить Банк ЦентрКредит (БЦК)</div>
+                        <div className="toggle-sub">Показывать БЦК в доступных способах оплаты</div>
+                      </div>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          checked={gateways.bcc.enabled}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              bcc: { ...gateways.bcc, enabled: e.target.checked },
+                            })
+                          }
+                        />
+                        <span className="switch-slider" />
+                      </label>
+                    </div>
+
+                    <div className="form-grid">
+                      <div className="form-field">
+                        <label className="form-label" htmlFor="sa-bcc-merchant">
+                          Merchant ID
+                        </label>
+                        <input
+                          id="sa-bcc-merchant"
+                          className="input mono"
+                          value={gateways.bcc.merchantId}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              bcc: { ...gateways.bcc, merchantId: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label className="form-label" htmlFor="sa-bcc-terminal">
+                          Terminal ID
+                        </label>
+                        <input
+                          id="sa-bcc-terminal"
+                          className="input mono"
+                          value={gateways.bcc.terminalId}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              bcc: { ...gateways.bcc, terminalId: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="sa-bcc-secret">
+                        Secret Key (HMAC-SHA256){' '}
+                        {gateways.bcc.hasSecretKey && (
+                          <span className="badge badge-success" style={{ marginLeft: 6 }}>
+                            Настроен ({gateways.bcc.secretKey})
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        id="sa-bcc-secret"
+                        type="password"
+                        className="input mono"
+                        placeholder="Оставьте пустым, чтобы не менять текущий ключ"
+                        value={bccSecretInput}
+                        onChange={(e) => setBccSecretInput(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="sa-bcc-webhook">
+                        Webhook Callback URL
+                      </label>
+                      <input
+                        id="sa-bcc-webhook"
+                        className="input mono"
+                        value={gateways.bcc.callbackUrl}
+                        onChange={(e) =>
+                          setGateways({
+                            ...gateways,
+                            bcc: { ...gateways.bcc, callbackUrl: e.target.value },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div className="toggle-row">
+                      <div>
+                        <div className="toggle-title">Тестовый режим (Sandbox)</div>
+                        <div className="toggle-sub">
+                          Песочница БЦК для безопасной проверки зачислений
+                        </div>
+                      </div>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          checked={gateways.bcc.testMode}
+                          onChange={(e) =>
+                            setGateways({
+                              ...gateways,
+                              bcc: { ...gateways.bcc, testMode: e.target.checked },
+                            })
+                          }
+                        />
+                        <span className="switch-slider" />
+                      </label>
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                id="btn-save-gateways"
+                type="submit"
+                className="btn btn-primary"
+                disabled={busyKey === 'save-gateways' || !gateways}
+              >
+                <Save size={15} />
+                {busyKey === 'save-gateways'
+                  ? t('common.loading')
+                  : 'Сохранить настройки Freedom Pay и БЦК'}
+              </button>
+            </div>
+          </form>
+
+          {/* Live Security Posture from /api/security/status */}
+          <section className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Статус кибербезопасности платформы (/api/security/status)</h2>
+                <p className="card-desc">
+                  Заголовки HTTP, защита от brute-force, подпись вебхуков и изоляция тенантов
+                </p>
+              </div>
+              <Lock size={18} style={{ color: 'var(--success)' }} />
+            </div>
+
+            {securityStatus ? (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: 14,
+                }}
+              >
+                <div className="toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <CheckCircle2 size={15} color="var(--success)" />
+                    HTTP Security Headers
+                  </div>
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                    X-Content-Type-Options: {securityStatus.headers.xContentTypeOptions}
+                    <br />
+                    X-Frame-Options: {securityStatus.headers.xFrameOptions}
+                    <br />
+                    CSP: {securityStatus.headers.contentSecurityPolicy ? 'Active' : 'Off'} · X-Powered-By:{' '}
+                    {securityStatus.headers.xPoweredByDisabled ? 'Hidden' : 'Exposed'}
+                  </div>
+                </div>
+
+                <div className="toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <CheckCircle2 size={15} color="var(--success)" />
+                    Auth Brute-Force Rate Limit
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Логин: {securityStatus.rateLimiting.loginMaxAttempts} попыток /{' '}
+                    {securityStatus.rateLimiting.windowMinutes} мин
+                    <br />
+                    Регистрация: {securityStatus.rateLimiting.registerMaxAttempts} /{' '}
+                    {securityStatus.rateLimiting.windowMinutes} мин
+                    <br />
+                    Заблокировано попыток:{' '}
+                    <strong className="mono">{securityStatus.rateLimiting.recentBlockedAuthAttempts}</strong>
+                  </div>
+                </div>
+
+                <div className="toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <CheckCircle2 size={15} color="var(--success)" />
+                    Аутентификация и Вебхуки
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Пароли: {securityStatus.authentication.passwordHashing}
+                    <br />
+                    Токены: {securityStatus.authentication.tokenSigning}
+                    <br />
+                    Вебхуки: {securityStatus.webhooks.hmacAlgorithm} ·{' '}
+                    {securityStatus.webhooks.idempotentCrediting ? 'Idempotent' : 'Non-idempotent'}
+                  </div>
+                </div>
+
+                <div className="toggle-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <CheckCircle2 size={15} color="var(--success)" />
+                    Изоляция и RouterOS Sanitizer
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Tenant Isolation:{' '}
+                    <strong>{securityStatus.tenantIsolation.enforced ? 'Enforced' : 'Off'}</strong>
+                    <br />
+                    Prototype Pollution Guard:{' '}
+                    <strong>
+                      {securityStatus.tenantIsolation.prototypePollutionProtection ? 'Active' : 'Off'}
+                    </strong>
+                    <br />
+                    RouterOS .rsc Sanitizer:{' '}
+                    <strong>
+                      {securityStatus.tenantIsolation.routerOsScriptSanitizer ? 'Active' : 'Off'}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>{t('common.loading')}</div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* Balance Adjustment Modal */}

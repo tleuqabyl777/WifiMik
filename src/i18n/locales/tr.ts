@@ -109,6 +109,10 @@ export const tr: TranslationDict = {
   'billing.payCard': 'Banka kartı',
   'billing.payStripe': 'Stripe (USD / EUR)',
   'billing.payInvoice': 'Kurumsal fatura',
+  'billing.payFreedomPay': 'Freedom Pay (Kartlar / Apple Pay / Google Pay)',
+  'billing.payBcc': 'Bank CenterCredit (BCC.kz)',
+  'billing.checkoutTitle': 'Ödeme ve Bakiye Yükleme',
+  'billing.confirmPayment': 'Ödemeyi Onayla (Sandbox)',
 
   // Wizard
   'wizard.title': 'Hızlı Kurulum Sihirbazı',
@@ -125,6 +129,21 @@ export const tr: TranslationDict = {
   'wizard.prevStep': 'Geri',
   'wizard.finishWizard': 'Kurulumu tamamla',
   'wizard.copyCommand': 'Komutu kopyala',
+  'wizard.modeFreeSms': 'Ücretsiz Wi-Fi (SMS · 322/NK)',
+  'wizard.modeEgovOsms': 'eGov QR + OSMS (E-Devlet)',
+  'wizard.modePaid': 'Ücretli Wi-Fi (Freedom Pay / BCC)',
+  'wizard.modeHybrid': 'Hibrit (Promo + VIP)',
+  'wizard.equipmentTitle': 'Ek Ekipman (MikroTik Dışı)',
+  'wizard.addEquipment': 'Cihaz Ekle ve İpuçları Al',
+
+  // Landing
+  'landing.navTopology': 'Topoloji',
+  'landing.navSmartWifi': 'Akıllı İnternet',
+  'landing.navHowItWorks': 'Nasıl Çalışır',
+  'landing.navPricing': 'Fiyatlandırma',
+  'landing.btnLogin': 'Giriş Yap',
+  'landing.btnRegister': 'Kayıt Ol',
+  'landing.backToLanding': 'Ana Sayfaya Dön',
 
   // Alerts
   'alerts.title': '7/24 Uyarılar ve Yapılandırma Yedekleri',

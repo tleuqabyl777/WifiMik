@@ -109,6 +109,10 @@ export const kk: TranslationDict = {
   'billing.payCard': 'Банк картасы',
   'billing.payStripe': 'Stripe (USD / EUR)',
   'billing.payInvoice': 'Заңды тұлғаларға шот',
+  'billing.payFreedomPay': 'Freedom Pay (Карталар / Apple Pay / Google Pay)',
+  'billing.payBcc': 'Банк ЦентрКредит (БЦК / BCC.kz)',
+  'billing.checkoutTitle': 'Төлем және балансты толықтыру',
+  'billing.confirmPayment': 'Төлемді растау (Sandbox)',
 
   // Wizard
   'wizard.title': 'Жылдам баптау шебері',
@@ -125,6 +129,21 @@ export const kk: TranslationDict = {
   'wizard.prevStep': 'Артқа',
   'wizard.finishWizard': 'Баптауды аяқтау',
   'wizard.copyCommand': 'Команданы көшіру',
+  'wizard.modeFreeSms': 'Тегін Wi-Fi (SMS · 322/НҚ)',
+  'wizard.modeEgovOsms': 'eGov QR + МӘМС (Мемлекеттік қызметтер)',
+  'wizard.modePaid': 'Ақылы Wi-Fi (Freedom Pay / БЦК)',
+  'wizard.modeHybrid': 'Гибридті (Промо + VIP)',
+  'wizard.equipmentTitle': 'Қосымша жабдық (MikroTik емес)',
+  'wizard.addEquipment': 'Құрылғыны қосу және кеңестер алу',
+
+  // Landing
+  'landing.navTopology': 'Топология',
+  'landing.navSmartWifi': 'Ақылды интернет',
+  'landing.navHowItWorks': 'Қалай жұмыс істейді',
+  'landing.navPricing': 'Тарифтер',
+  'landing.btnLogin': 'Кіру',
+  'landing.btnRegister': 'Тіркелу',
+  'landing.backToLanding': 'Басты бетке',
 
   // Alerts
   'alerts.title': 'Ескертулер 24/7 және конфиг бэкаптары',

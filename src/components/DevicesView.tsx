@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  Bot,
   CheckCircle2,
+  Cpu,
+  Lightbulb,
+  Network,
   Plus,
   RefreshCw,
   Router,
@@ -12,22 +16,44 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import type { MikroTikDevice } from '../types';
+import type {
+  EquipmentRole,
+  EquipmentVendor,
+  MikroTikDevice,
+} from '../types';
 
 interface DevicesViewProps {
   devices: MikroTikDevice[];
   selectedDeviceId: string;
   onSelectDevice: (id: string) => void;
   onOpenConfig: (id: string) => void;
+  onAskAi?: (prompt?: string) => void;
   onRefreshState: () => Promise<void>;
   onToast: (msg: string, isError?: boolean) => void;
 }
+
+const VENDOR_OPTIONS: Array<{
+  id: EquipmentVendor;
+  label: string;
+  defaultRole: EquipmentRole;
+  example: string;
+}> = [
+  { id: 'ubiquiti', label: 'Ubiquiti UniFi (U6 / UAP)', defaultRole: 'ap', example: 'UniFi U6 Pro · Зал 1' },
+  { id: 'tplink_omada', label: 'TP-Link Omada (EAP)', defaultRole: 'ap', example: 'TP-Link EAP650 · Холл' },
+  { id: 'ruijie', label: 'Ruijie / Reyee', defaultRole: 'ap', example: 'Ruijie RG-RAP2260 · Терраса' },
+  { id: 'keenetic', label: 'Keenetic (режим ТД)', defaultRole: 'ap', example: 'Keenetic Speedster · Кафе' },
+  { id: 'cisco_aruba', label: 'Cisco / Aruba Instant', defaultRole: 'ap', example: 'Aruba AP-505 · Этаж 2' },
+  { id: 'poe_switch', label: 'PoE-коммутатор (L2 Managed)', defaultRole: 'switch', example: 'TP-Link TL-SG2210P PoE' },
+  { id: 'cctv_pos', label: 'Камеры / Кассы / POS', defaultRole: 'cctv_pos', example: 'Касса iiko + Видеонаблюдение' },
+  { id: 'other', label: 'Другое оборудование', defaultRole: 'ap', example: 'Точка доступа / Роутер' },
+];
 
 export function DevicesView({
   devices,
   selectedDeviceId,
   onSelectDevice,
   onOpenConfig,
+  onAskAi,
   onRefreshState,
   onToast,
 }: DevicesViewProps) {
@@ -36,6 +62,83 @@ export function DevicesView({
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testFeedback, setTestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId) || devices[0];
+
+  // Non-MikroTik Equipment Smart Advisor state
+  const [eqVendor, setEqVendor] = useState<EquipmentVendor>('ubiquiti');
+  const [eqRole, setEqRole] = useState<EquipmentRole>('ap');
+  const [eqName, setEqName] = useState('');
+  const [eqIp, setEqIp] = useState('');
+  const [eqHints, setEqHints] = useState<string[]>([]);
+  const [loadingHints, setLoadingHints] = useState(false);
+  const [savingEq, setSavingEq] = useState(false);
+
+  const guestVlanId = selectedDevice?.config.vlan.guestVlanId ?? 100;
+  const mgmtVlanId = selectedDevice?.config.vlan.mgmtVlanId ?? 10;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingHints(true);
+    api
+      .previewEquipmentHints({
+        vendor: eqVendor,
+        role: eqRole,
+        guestVlanId,
+        mgmtVlanId,
+      })
+      .then((res) => {
+        if (!cancelled) setEqHints(res.hints);
+      })
+      .catch(() => {
+        if (!cancelled) setEqHints([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHints(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [eqVendor, eqRole, guestVlanId, mgmtVlanId]);
+
+  const handleAddEquipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDevice) {
+      onToast('Сначала привяжите маршрутизатор MikroTik.', true);
+      return;
+    }
+    const vendorMeta = VENDOR_OPTIONS.find((v) => v.id === eqVendor);
+    const finalName = eqName.trim() || vendorMeta?.example || 'Сетевое устройство';
+    setSavingEq(true);
+    try {
+      await api.addEquipment(selectedDevice.id, {
+        vendor: eqVendor,
+        name: finalName,
+        role: eqRole,
+        ipAddress: eqIp.trim() || undefined,
+        vlanId: eqRole === 'cctv_pos' ? mgmtVlanId : guestVlanId,
+      });
+      await onRefreshState();
+      setEqName('');
+      setEqIp('');
+      onToast(`Устройство «${finalName}» добавлено к «${selectedDevice.name}» с пошаговыми подсказками.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : t('common.error'), true);
+    } finally {
+      setSavingEq(false);
+    }
+  };
+
+  const handleDeleteEquipment = async (eqId: string, name: string) => {
+    if (!selectedDevice) return;
+    try {
+      await api.deleteEquipment(selectedDevice.id, eqId);
+      await onRefreshState();
+      onToast(`Оборудование «${name}» удалено.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : t('common.error'), true);
+    }
+  };
 
   const [form, setForm] = useState({
     name: '',
@@ -232,6 +335,214 @@ export function DevicesView({
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Non-MikroTik Equipment Smart Advisor */}
+      <section className="card" id="devices-equipment-advisor">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              Другое сетевое оборудование (UniFi, TP-Link Omada, Ruijie, Keenetic, PoE, Камеры/Кассы)
+            </h2>
+            <p className="card-desc">
+              Выберите любое оборудование, которое у вас уже есть — система сразу выдаст понятную пошаговую инструкцию, как подключить его к MikroTik (VLAN {guestVlanId} / Mgmt {mgmtVlanId}, порты, Client Isolation).
+            </p>
+          </div>
+          <Network size={18} style={{ color: 'var(--brand)' }} />
+        </div>
+
+        <div className="grid-2" style={{ alignItems: 'start' }}>
+          {/* Left: Vendor picker & Add form */}
+          <form onSubmit={handleAddEquipment} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="form-field">
+              <span className="form-label">1. Выберите бренд / тип вашего оборудования</span>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: 8,
+                }}
+              >
+                {VENDOR_OPTIONS.map((v) => {
+                  const selected = eqVendor === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setEqVendor(v.id);
+                        setEqRole(v.defaultRole);
+                      }}
+                      style={{
+                        padding: '9px 10px',
+                        borderRadius: 'var(--radius-sm)',
+                        border: `1.5px solid ${selected ? 'var(--brand)' : 'var(--border-subtle)'}`,
+                        background: selected ? 'var(--warning-soft)' : 'var(--bg-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12.5,
+                        fontWeight: selected ? 700 : 500,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      {v.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="form-field">
+                <label className="form-label" htmlFor="dev-eq-name">
+                  Название / зона установки
+                </label>
+                <input
+                  id="dev-eq-name"
+                  className="input"
+                  placeholder={VENDOR_OPTIONS.find((v) => v.id === eqVendor)?.example}
+                  value={eqName}
+                  onChange={(e) => setEqName(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="dev-eq-ip">
+                  IP-адрес (опционально)
+                </label>
+                <input
+                  id="dev-eq-ip"
+                  className="input mono"
+                  placeholder="10.14.10.21"
+                  value={eqIp}
+                  onChange={(e) => setEqIp(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                id="btn-add-equipment"
+                type="submit"
+                className="btn btn-primary"
+                disabled={savingEq || !selectedDevice}
+              >
+                <Plus size={15} />
+                {savingEq ? 'Сохранение...' : t('wizard.addEquipment')}
+              </button>
+              {onAskAi && (
+                <button
+                  type="button"
+                  className="btn btn-dark"
+                  onClick={() => {
+                    const vendorLabel = VENDOR_OPTIONS.find((v) => v.id === eqVendor)?.label || eqVendor;
+                    onAskAi(
+                      `Помоги пошагово подключить ${vendorLabel} к нашему MikroTik (${selectedDevice?.name || 'RouterOS v7'}): какой порт, Guest VLAN ${guestVlanId}, Mgmt VLAN ${mgmtVlanId} и как включить Client Isolation?`,
+                    );
+                  }}
+                >
+                  <Bot size={15} />
+                  Спросить ИИ-инженера про это устройство
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* Right: Instant Smart Hints */}
+          <div
+            style={{
+              padding: 16,
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 13.5 }}>
+                <Lightbulb size={16} color="var(--brand)" />
+                Пошаговая подсказка подключения к MikroTik
+              </div>
+              <span className="badge badge-info mono">
+                VLAN {eqRole === 'cctv_pos' ? mgmtVlanId : guestVlanId}
+              </span>
+            </div>
+
+            {loadingHints ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Подбираем рекомендации...</div>
+            ) : (
+              <ol
+                style={{
+                  margin: 0,
+                  paddingLeft: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                  lineHeight: 1.45,
+                }}
+              >
+                {eqHints.map((hint, idx) => (
+                  <li key={idx}>{hint}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+
+        {/* Saved Equipment List on Selected MikroTik */}
+        {selectedDevice && (selectedDevice.equipment?.length ?? 0) > 0 && (
+          <div style={{ marginTop: 18, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 10 }}>
+              Подключённое оборудование к «{selectedDevice.name}» ({selectedDevice.equipment.length} шт.)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              {selectedDevice.equipment.map((eq) => (
+                <div
+                  key={eq.id}
+                  style={{
+                    padding: 12,
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-surface)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Cpu size={14} color="var(--brand)" />
+                        {eq.name}
+                      </div>
+                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {eq.vendor} · VLAN {eq.vlanId}
+                        {eq.ipAddress ? ` · ${eq.ipAddress}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => void handleDeleteEquipment(eq.id, eq.name)}
+                      title="Удалить оборудование"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                  {eq.hints.length > 0 && (
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                      {eq.hints[0]}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="grid-2">

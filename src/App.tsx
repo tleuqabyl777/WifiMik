@@ -3,6 +3,10 @@ import {
   Activity,
   Bell,
   Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   CreditCard,
   Crown,
   FileCheck2,
@@ -23,6 +27,7 @@ import { AuthView } from './components/AuthView';
 import { BillingView } from './components/BillingView';
 import { ConfigEditorView } from './components/ConfigEditorView';
 import { DevicesView } from './components/DevicesView';
+import { LandingView } from './components/LandingView';
 import { MonitoringView } from './components/MonitoringView';
 import { OnboardingWizardView } from './components/OnboardingWizardView';
 import { SuperadminView } from './components/SuperadminView';
@@ -45,6 +50,9 @@ export function App() {
   const [state, setState] = useState<AppStateResponse | null>(null);
   const [authenticated, setAuthenticated] = useState<boolean>(() => Boolean(api.getToken()));
   const [loading, setLoading] = useState<boolean>(() => Boolean(api.getToken()));
+  const [publicView, setPublicView] = useState<'landing' | 'auth'>('landing');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [guideCollapsed, setGuideCollapsed] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('monitoring');
   const [configSubTab, setConfigSubTab] = useState<'qos' | 'lists' | 'portal' | 'script'>('qos');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -133,6 +141,7 @@ export function App() {
     setImpersonatedTenantId(null);
     setSelectedDeviceId('');
     setActiveTab('monitoring');
+    setPublicView('landing');
     showToast('Вы вышли из системы.');
   };
 
@@ -210,7 +219,25 @@ export function App() {
   if (!authenticated && !loading) {
     return (
       <>
-        <AuthView onAuthenticated={handleAuthenticated} notify={showToast} />
+        {publicView === 'landing' ? (
+          <LandingView
+            onOpenAuth={(mode) => {
+              setAuthMode(mode);
+              setPublicView('auth');
+              window.scrollTo({ top: 0, behavior: 'instant' });
+            }}
+          />
+        ) : (
+          <AuthView
+            initialMode={authMode}
+            onBackToLanding={() => {
+              setPublicView('landing');
+              window.scrollTo({ top: 0, behavior: 'instant' });
+            }}
+            onAuthenticated={handleAuthenticated}
+            notify={showToast}
+          />
+        )}
         {toast && (
           <div className={`toast ${toast.isError ? 'error' : ''}`} role="status">
             {toast.msg}
@@ -494,6 +521,80 @@ export function App() {
         </header>
 
         <main className="content-wrap">
+          {activeTab !== 'superadmin' && (() => {
+            const hasMikrotik = state.devices.length > 0;
+            const hasApsOrEq = state.devices.some(
+              (d) => (d.accessPoints?.length ?? 0) > 0 || (d.equipment?.length ?? 0) > 0
+            );
+            const hasWifiMode = Boolean(
+              selectedDevice?.config.hotspot.accessMode ||
+                selectedDevice?.config.portal.egovOptionEnabled
+            );
+            const hasBillingOrAi = state.tenant.balanceKzt > 0 || state.openrouter.hasApiKey;
+
+            const guideSteps: Array<{
+              num: number;
+              label: string;
+              done: boolean;
+              tab: ActiveTab;
+            }> = [
+              { num: 1, label: 'Привяжите MikroTik', done: hasMikrotik, tab: 'devices' },
+              { num: 2, label: 'Добавьте точки доступа', done: hasApsOrEq, tab: 'devices' },
+              { num: 3, label: 'Настройте режим Wi-Fi', done: hasWifiMode, tab: 'wizard' },
+              { num: 4, label: 'Пополните баланс / ИИ', done: hasBillingOrAi, tab: 'billing' },
+            ];
+            const completedCount = guideSteps.filter((s) => s.done).length;
+            const nextStep = guideSteps.find((s) => !s.done);
+
+            return (
+              <div className="beginner-guide-bar" id="beginner-guide-bar">
+                <div className="beginner-guide-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Compass size={16} color="var(--brand)" />
+                    <strong style={{ fontSize: 13 }}>
+                      Навигатор запуска сети ({completedCount}/4)
+                    </strong>
+                    {nextStep ? (
+                      <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        Следующий шаг: <strong>{nextStep.label}</strong>
+                      </span>
+                    ) : (
+                      <span className="badge badge-success">
+                        Все базовые шаги готовы!
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setGuideCollapsed((prev) => !prev)}
+                  >
+                    {guideCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                    {guideCollapsed ? 'Показать шаги' : 'Свернуть'}
+                  </button>
+                </div>
+
+                {!guideCollapsed && (
+                  <div className="beginner-guide-steps">
+                    {guideSteps.map((s) => (
+                      <button
+                        key={s.num}
+                        type="button"
+                        className={`beginner-guide-step ${s.done ? 'done' : ''} ${nextStep?.num === s.num ? 'next' : ''}`}
+                        onClick={() => setActiveTab(s.tab)}
+                      >
+                        <span className="beginner-guide-num">
+                          {s.done ? <CheckCircle2 size={14} /> : s.num}
+                        </span>
+                        <span>{s.num}. {s.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {activeTab === 'wizard' && (
             <OnboardingWizardView
               devices={state.devices}
@@ -529,6 +630,12 @@ export function App() {
                 setSelectedDeviceId(id);
                 setConfigSubTab('qos');
                 setActiveTab('config');
+              }}
+              onAskAi={(prompt) => {
+                setActiveTab('ai');
+                if (prompt) {
+                  showToast('Переход к ИИ-инженеру OpenRouter — задайте вопрос по оборудованию.');
+                }
               }}
               onRefreshState={refreshState}
               onToast={showToast}

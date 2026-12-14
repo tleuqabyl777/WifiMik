@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
   Building2,
   CheckCircle2,
   Globe,
@@ -15,21 +16,37 @@ import { api, type AuthResponse } from '../api';
 import { useI18n } from '../i18n';
 
 export interface AuthViewProps {
+  initialMode?: 'login' | 'register';
+  onBackToLanding?: () => void;
   onAuthenticated: (result: AuthResponse) => Promise<void> | void;
   notify?: (message: string, isError?: boolean) => void;
 }
 
 type AuthMode = 'login' | 'register';
 
-export function AuthView({ onAuthenticated, notify }: AuthViewProps) {
+export function AuthView({
+  initialMode = 'login',
+  onBackToLanding,
+  onAuthenticated,
+  notify,
+}: AuthViewProps) {
   const { lang, setLang, t, languages } = useI18n();
-  const [mode, setMode] = useState<AuthMode>('login');
-  const [email, setEmail] = useState('client@14.kz');
-  const [password, setPassword] = useState('Client14kz!');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [email, setEmail] = useState(initialMode === 'login' ? 'client@14.kz' : '');
+  const [password, setPassword] = useState(initialMode === 'login' ? 'Client14kz!' : '');
   const [fullName, setFullName] = useState('');
   const [orgName, setOrgName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError(null);
+    if (initialMode === 'register') {
+      setEmail('');
+      setPassword('');
+    }
+  }, [initialMode]);
 
   const handleLogin = async (targetEmail: string, targetPassword: string) => {
     setError(null);
@@ -106,16 +123,29 @@ export function AuthView({ onAuthenticated, notify }: AuthViewProps) {
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="brand-mark">
-            <Wifi size={20} />
-          </div>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
-              14.kz · WifiMik SaaS
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          {onBackToLanding && (
+            <button
+              id="btn-back-to-landing"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onBackToLanding}
+            >
+              <ArrowLeft size={14} />
+              {t('landing.backToLanding')}
+            </button>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="brand-mark">
+              <Wifi size={20} />
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              MikroTik Public Wi-Fi Cloud Control Plane
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                14.kz · WifiMik SaaS
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                MikroTik Public Wi-Fi Cloud Control Plane
+              </div>
             </div>
           </div>
         </div>

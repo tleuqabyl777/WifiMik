@@ -1,6 +1,6 @@
 import cors from 'cors';
 import express from 'express';
-import type { Express, Response } from 'express';
+import type { Express, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,15 +10,20 @@ import type {
   BillingTransaction,
   ConfigSnapshot,
   DeviceConfig,
+  EquipmentRole,
+  EquipmentVendor,
   MikroTikDevice,
+  NetworkEquipment,
   PaymentMethod,
   PlanId,
   ProvisionScenario,
+  SecurityStatusSummary,
   SuperadminOverview,
   Tenant,
   UserAccount,
   UserLanguage,
   UserRole,
+  WifiAccessMode,
 } from '../src/types.js';
 import {
   createAuthMiddleware,
@@ -32,14 +37,28 @@ import {
   disconnectMikroTikSession,
   generateProvisionScript,
   generateRouterOsBootstrapScript,
+  getEquipmentSmartHints,
   PROVISION_SCENARIO_PRESETS,
   pushConfigToMikroTik,
   testMikroTikConnection,
+  toSafeInt,
 } from './mikrotik.js';
 import {
   callOpenRouter,
   POPULAR_OPENROUTER_MODELS,
 } from './openrouter.js';
+import {
+  createCheckoutSession,
+  sanitizePaymentGateways,
+  verifyPaymentSignature,
+} from './payments.js';
+import {
+  createRateLimiter,
+  isValidEmail,
+  sanitizeBodyMiddleware,
+  securityHeadersMiddleware,
+  validatePassword,
+} from './security.js';
 import {
   buildTenantSummaries,
   createDefaultAlertSettings,
@@ -57,12 +76,42 @@ const PORT = Number(process.env.PORT || 3001);
 
 const VALID_ROLES: UserRole[] = ['superadmin', 'tenant_admin', 'operator'];
 const VALID_LANGUAGES: UserLanguage[] = ['ru', 'en', 'kk', 'tr', 'es'];
-const VALID_PAYMENT_METHODS: PaymentMethod[] = ['kaspi', 'card', 'stripe', 'invoice', 'system'];
+const VALID_PAYMENT_METHODS: PaymentMethod[] = [
+  'freedompay',
+  'bcc',
+  'kaspi',
+  'card',
+  'stripe',
+  'invoice',
+  'system',
+];
 const VALID_SCENARIOS: ProvisionScenario[] = ['cafe', 'park', 'mall', 'office'];
+const VALID_ACCESS_MODES: WifiAccessMode[] = [
+  'free_sms',
+  'free_egov_osms',
+  'paid_portal',
+  'hybrid_freemium',
+];
+const VALID_EQUIPMENT_VENDORS: EquipmentVendor[] = [
+  'ubiquiti',
+  'tplink_omada',
+  'ruijie',
+  'keenetic',
+  'cisco_aruba',
+  'poe_switch',
+  'cctv_pos',
+  'other',
+];
+const VALID_EQUIPMENT_ROLES: EquipmentRole[] = ['ap', 'switch', 'cctv_pos', 'router'];
+
+interface RequestWithRawBody extends Request {
+  rawBody?: string;
+}
 
 function sanitizeDevice(device: MikroTikDevice): MikroTikDevice {
   return {
     ...device,
+    equipment: Array.isArray(device.equipment) ? device.equipment : [],
     password: device.password ? '••••••••' : '',
   };
 }
@@ -76,8 +125,33 @@ function generateInvoiceNumber(): string {
 
 export function createApp(customDataFile?: string): Express {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeadersMiddleware);
   app.use(cors());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    express.json({
+      limit: '2mb',
+      verify: (req, _res, buf) => {
+        (req as RequestWithRawBody).rawBody = buf.toString('utf8');
+      },
+    })
+  );
+  app.use(sanitizeBodyMiddleware);
+
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const LOGIN_MAX_ATTEMPTS = 20;
+  const REGISTER_MAX_ATTEMPTS = 20;
+
+  const loginRateLimiter = createRateLimiter({
+    windowMs: LOGIN_WINDOW_MS,
+    maxAttempts: LOGIN_MAX_ATTEMPTS,
+    message: 'Слишком много попыток входа. Повторите через 15 минут.',
+  });
+  const registerRateLimiter = createRateLimiter({
+    windowMs: LOGIN_WINDOW_MS,
+    maxAttempts: REGISTER_MAX_ATTEMPTS,
+    message: 'Слишком много попыток регистрации. Повторите через 15 минут.',
+  });
 
   const db = loadDatabase(customDataFile);
   const persist = () => saveDatabase(db, customDataFile);
@@ -127,7 +201,7 @@ export function createApp(customDataFile?: string): Express {
 
   // ==================== AUTH ENDPOINTS ====================
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', registerRateLimiter.middleware, (req, res) => {
     const body = req.body ?? {};
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
@@ -138,12 +212,13 @@ export function createApp(customDataFile?: string): Express {
       `${email.split('@')[0]?.replace(/[^a-z0-9-]/g, '') || 'wifi'}.14.kz`;
     const language: UserLanguage = VALID_LANGUAGES.includes(body.language) ? body.language : 'ru';
 
-    if (!email || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       res.status(400).json({ error: 'Укажите корректный email.' });
       return;
     }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Пароль должен содержать минимум 6 символов.' });
+    const pwdCheck = validatePassword(password);
+    if (!pwdCheck.valid) {
+      res.status(400).json({ error: pwdCheck.error });
       return;
     }
     if (!name) {
@@ -210,7 +285,7 @@ export function createApp(customDataFile?: string): Express {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', loginRateLimiter.middleware, (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
 
@@ -307,6 +382,7 @@ export function createApp(customDataFile?: string): Express {
       transactions: tenantTransactions,
       openrouter: getPublicOpenRouterSettings(tenant),
       popularModels: POPULAR_OPENROUTER_MODELS,
+      paymentGateways: sanitizePaymentGateways(db.paymentGateways),
       ...(user.role === 'superadmin' ? { tenants: buildTenantSummaries(db) } : {}),
     });
   });
@@ -439,6 +515,7 @@ export function createApp(customDataFile?: string): Express {
           uptime: '1d 02h',
         },
       ],
+      equipment: [],
       config: {
         hotspot: {
           rateLimitDownMbps: 15,
@@ -447,6 +524,7 @@ export function createApp(customDataFile?: string): Express {
           idleTimeoutMin: 20,
           sharedUsers: 1,
           autoLoginDisabled: true,
+          accessMode: VALID_ACCESS_MODES.includes(body.accessMode) ? body.accessMode : 'free_sms',
         },
         vlan: {
           guestVlanId,
@@ -591,11 +669,35 @@ export function createApp(customDataFile?: string): Express {
       regenerateScript?: boolean;
     };
 
+    const mergedHotspot = { ...device.config.hotspot, ...(config?.hotspot || {}) };
+    const mergedVlan = { ...device.config.vlan, ...(config?.vlan || {}) };
+
     device.config = {
       ...device.config,
       ...(config || {}),
-      hotspot: { ...device.config.hotspot, ...(config?.hotspot || {}) },
-      vlan: { ...device.config.vlan, ...(config?.vlan || {}) },
+      hotspot: {
+        ...mergedHotspot,
+        rateLimitDownMbps: toSafeInt(mergedHotspot.rateLimitDownMbps, device.config.hotspot.rateLimitDownMbps, 1, 10000),
+        rateLimitUpMbps: toSafeInt(mergedHotspot.rateLimitUpMbps, device.config.hotspot.rateLimitUpMbps, 1, 10000),
+        sessionTimeoutMin: toSafeInt(mergedHotspot.sessionTimeoutMin, device.config.hotspot.sessionTimeoutMin, 1, 43200),
+        idleTimeoutMin: toSafeInt(mergedHotspot.idleTimeoutMin, device.config.hotspot.idleTimeoutMin, 1, 1440),
+        sharedUsers: toSafeInt(mergedHotspot.sharedUsers, device.config.hotspot.sharedUsers, 1, 100),
+        ...(mergedHotspot.paidTariffKzt !== undefined
+          ? { paidTariffKzt: toSafeInt(mergedHotspot.paidTariffKzt, 500, 0, 10000000) }
+          : {}),
+        ...(mergedHotspot.paidDurationHours !== undefined
+          ? { paidDurationHours: toSafeInt(mergedHotspot.paidDurationHours, 24, 1, 720) }
+          : {}),
+        ...(mergedHotspot.freePromoMinutes !== undefined
+          ? { freePromoMinutes: toSafeInt(mergedHotspot.freePromoMinutes, 15, 1, 1440) }
+          : {}),
+      },
+      vlan: {
+        ...mergedVlan,
+        guestVlanId: toSafeInt(mergedVlan.guestVlanId, device.config.vlan.guestVlanId, 1, 4094),
+        mgmtVlanId: toSafeInt(mergedVlan.mgmtVlanId, device.config.vlan.mgmtVlanId, 1, 4094),
+        coaPort: toSafeInt(mergedVlan.coaPort, device.config.vlan.coaPort, 1, 65535),
+      },
       portal: { ...device.config.portal, ...(config?.portal || {}) },
       walledGarden: config?.walledGarden ?? device.config.walledGarden,
       blacklist: config?.blacklist ?? device.config.blacklist,
@@ -686,9 +788,12 @@ export function createApp(customDataFile?: string): Express {
 
     const rawScenario = String(req.body?.scenario || 'cafe').toLowerCase() as ProvisionScenario;
     const scenario: ProvisionScenario = VALID_SCENARIOS.includes(rawScenario) ? rawScenario : 'cafe';
+    const rawAccessMode = req.body?.accessMode as WifiAccessMode | undefined;
+    const accessMode: WifiAccessMode | undefined =
+      rawAccessMode && VALID_ACCESS_MODES.includes(rawAccessMode) ? rawAccessMode : undefined;
     const applyToDevice = Boolean(req.body?.applyToDevice);
 
-    const result = generateProvisionScript(device, scenario);
+    const result = generateProvisionScript(device, scenario, accessMode);
 
     if (applyToDevice) {
       const preset = PROVISION_SCENARIO_PRESETS[scenario];
@@ -697,17 +802,119 @@ export function createApp(customDataFile?: string): Express {
       device.config.hotspot.sessionTimeoutMin = preset.sessionTimeoutMin;
       device.config.hotspot.idleTimeoutMin = preset.idleTimeoutMin;
       device.config.hotspot.autoLoginDisabled = true;
+      device.config.hotspot.accessMode = result.summary.accessMode ?? preset.defaultAccessMode;
       device.config.vlan.guestVlanId = preset.guestVlanId;
       device.config.vlan.guestSubnet = `10.${preset.guestVlanId}.0.0/21`;
       device.config.vlan.dhcpPool = `10.${preset.guestVlanId}.0.20-10.${preset.guestVlanId}.7.250`;
       device.config.vlan.l2ClientIsolation = preset.l2ClientIsolation;
-      device.config.portal.egovOptionEnabled = preset.egovOptionEnabled;
+      device.config.portal.egovOptionEnabled =
+        preset.egovOptionEnabled || device.config.hotspot.accessMode === 'free_egov_osms';
       device.config.rawScript = result.rscScript;
       device.lastSync = new Date().toISOString();
       persist();
     }
 
     res.json(result);
+  });
+
+  // ==================== EXTRA EQUIPMENT & SMART ADVISOR ====================
+
+  app.post('/api/equipment/hints', requireAuth, (req: AuthenticatedRequest, res) => {
+    const body = req.body ?? {};
+    const rawVendor = String(body.vendor || 'other') as EquipmentVendor;
+    const vendor: EquipmentVendor = VALID_EQUIPMENT_VENDORS.includes(rawVendor)
+      ? rawVendor
+      : 'other';
+    const rawRole = String(body.role || 'ap') as EquipmentRole;
+    const role: EquipmentRole = VALID_EQUIPMENT_ROLES.includes(rawRole) ? rawRole : 'ap';
+    const guestVlanId = Number(body.guestVlanId) > 0 ? Math.round(Number(body.guestVlanId)) : 100;
+    const mgmtVlanId = Number(body.mgmtVlanId) > 0 ? Math.round(Number(body.mgmtVlanId)) : 10;
+
+    const hints = getEquipmentSmartHints(vendor, role, guestVlanId, mgmtVlanId);
+    res.json({
+      vendor,
+      role,
+      guestVlanId,
+      mgmtVlanId,
+      hints,
+    });
+  });
+
+  app.post('/api/devices/:id/equipment', requireAuth, (req: AuthenticatedRequest, res) => {
+    const tenant = getActiveTenant(req, res);
+    if (!tenant) return;
+
+    const device = findTenantDevice(String(req.params.id), tenant.id, res);
+    if (!device) return;
+
+    const body = req.body ?? {};
+    const name = String(body.name || '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Укажите название оборудования.' });
+      return;
+    }
+
+    const rawVendor = String(body.vendor || 'other') as EquipmentVendor;
+    const vendor: EquipmentVendor = VALID_EQUIPMENT_VENDORS.includes(rawVendor)
+      ? rawVendor
+      : 'other';
+    const rawRole = String(body.role || (vendor === 'cctv_pos' ? 'cctv_pos' : vendor === 'poe_switch' ? 'switch' : 'ap')) as EquipmentRole;
+    const role: EquipmentRole = VALID_EQUIPMENT_ROLES.includes(rawRole) ? rawRole : 'ap';
+
+    const guestVlanId = device.config.vlan.guestVlanId || 100;
+    const mgmtVlanId = device.config.vlan.mgmtVlanId || 10;
+    const defaultVlanId = role === 'cctv_pos' || role === 'switch' ? mgmtVlanId : guestVlanId;
+    const vlanId = Number(body.vlanId) > 0 ? Math.round(Number(body.vlanId)) : defaultVlanId;
+    const ipAddress = typeof body.ipAddress === 'string' && body.ipAddress.trim()
+      ? body.ipAddress.trim()
+      : undefined;
+
+    const equipmentItem: NetworkEquipment = {
+      id: `eq-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`,
+      vendor,
+      name,
+      role,
+      ...(ipAddress ? { ipAddress } : {}),
+      vlanId,
+      hints: getEquipmentSmartHints(vendor, role, guestVlanId, mgmtVlanId),
+    };
+
+    if (!Array.isArray(device.equipment)) {
+      device.equipment = [];
+    }
+    device.equipment.push(equipmentItem);
+    persist();
+
+    res.status(201).json({
+      equipment: equipmentItem,
+      device: sanitizeDevice(device),
+    });
+  });
+
+  app.delete('/api/devices/:id/equipment/:eqId', requireAuth, (req: AuthenticatedRequest, res) => {
+    const tenant = getActiveTenant(req, res);
+    if (!tenant) return;
+
+    const device = findTenantDevice(String(req.params.id), tenant.id, res);
+    if (!device) return;
+
+    const eqId = String(req.params.eqId);
+    if (!Array.isArray(device.equipment)) {
+      device.equipment = [];
+    }
+    const idx = device.equipment.findIndex((item) => item.id === eqId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Оборудование не найдено.' });
+      return;
+    }
+
+    device.equipment.splice(idx, 1);
+    persist();
+
+    res.json({
+      ok: true,
+      device: sanitizeDevice(device),
+    });
   });
 
   // ==================== SESSIONS (TENANT-SCOPED) ====================
@@ -870,6 +1077,8 @@ export function createApp(customDataFile?: string): Express {
     tenant.balanceKzt += rounded;
 
     const methodLabels: Record<PaymentMethod, string> = {
+      freedompay: 'Freedom Pay',
+      bcc: 'Банк ЦентрКредит (БЦК)',
       kaspi: 'Kaspi Pay',
       card: 'Банковская карта',
       stripe: 'Stripe',
@@ -896,6 +1105,217 @@ export function createApp(customDataFile?: string): Express {
       transaction,
     });
   });
+
+  app.post('/api/billing/checkout', requireAuth, (req: AuthenticatedRequest, res) => {
+    const tenant = getActiveTenant(req, res);
+    if (!tenant) return;
+
+    const amount = Number(req.body?.amountKzt || 0);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: 'Укажите сумму пополнения больше 0 ₸.' });
+      return;
+    }
+
+    const rawGateway = String(req.body?.gateway || req.body?.paymentMethod || 'freedompay') as PaymentMethod;
+    if (!VALID_PAYMENT_METHODS.includes(rawGateway) || rawGateway === 'system') {
+      res.status(400).json({ error: 'Укажите поддерживаемый платёжный шлюз (freedompay, bcc, kaspi, card, stripe, invoice).' });
+      return;
+    }
+
+    if (rawGateway === 'freedompay' && !db.paymentGateways.freedompay.enabled) {
+      res.status(400).json({ error: 'Шлюз Freedom Pay временно отключён администратором.' });
+      return;
+    }
+    if (rawGateway === 'bcc' && !db.paymentGateways.bcc.enabled) {
+      res.status(400).json({ error: 'Шлюз Банк ЦентрКредит (БЦК) временно отключён администратором.' });
+      return;
+    }
+
+    const rounded = Math.round(amount);
+    const invoiceNumber = generateInvoiceNumber();
+    const isTestMode =
+      rawGateway === 'freedompay'
+        ? db.paymentGateways.freedompay.testMode
+        : rawGateway === 'bcc'
+          ? db.paymentGateways.bcc.testMode
+          : true;
+    const confirmImmediately = Boolean(req.body?.confirmImmediately) && isTestMode;
+    const status: 'pending' | 'completed' = confirmImmediately ? 'completed' : 'pending';
+
+    const session = createCheckoutSession({
+      gateway: rawGateway,
+      tenantId: tenant.id,
+      amountKzt: rounded,
+      invoiceNumber,
+      gateways: db.paymentGateways,
+      status,
+    });
+
+    const gatewayLabels: Record<PaymentMethod, string> = {
+      freedompay: 'Freedom Pay',
+      bcc: 'Банк ЦентрКредит (БЦК)',
+      kaspi: 'Kaspi Pay',
+      card: 'Банковская карта',
+      stripe: 'Stripe',
+      invoice: 'Счёт на оплату (B2B)',
+      system: 'Система',
+    };
+
+    const transaction: BillingTransaction = {
+      id: session.paymentId,
+      tenantId: tenant.id,
+      type: 'topup',
+      amountKzt: rounded,
+      paymentMethod: rawGateway,
+      status,
+      description: `Пополнение через ${gatewayLabels[rawGateway]} (${invoiceNumber})`,
+      invoiceNumber,
+      createdAt: session.createdAt,
+    };
+
+    if (status === 'completed') {
+      tenant.balanceKzt += rounded;
+    }
+
+    db.transactions.unshift(transaction);
+    persist();
+
+    res.status(201).json({
+      session,
+      transaction,
+      tenant: sanitizeTenant(tenant),
+    });
+  });
+
+  app.post('/api/billing/checkout/:paymentId/confirm', requireAuth, (req: AuthenticatedRequest, res) => {
+    const tenant = getActiveTenant(req, res);
+    if (!tenant) return;
+
+    const paymentId = String(req.params.paymentId);
+    const tx = db.transactions.find(
+      (t) => t.id === paymentId || t.invoiceNumber === paymentId
+    );
+    if (!tx) {
+      res.status(404).json({ error: 'Платёжная сессия не найдена.' });
+      return;
+    }
+    if (tx.tenantId !== tenant.id) {
+      res.status(403).json({ error: 'Доступ запрещён: платёж принадлежит другой организации.' });
+      return;
+    }
+
+    if (tx.paymentMethod === 'freedompay' && !db.paymentGateways.freedompay.testMode) {
+      res.status(400).json({ error: 'Ручное подтверждение доступно только в Sandbox-режиме Freedom Pay.' });
+      return;
+    }
+    if (tx.paymentMethod === 'bcc' && !db.paymentGateways.bcc.testMode) {
+      res.status(400).json({ error: 'Ручное подтверждение доступно только в Sandbox-режиме БЦК.' });
+      return;
+    }
+
+    if (tx.status === 'completed') {
+      res.json({
+        ok: true,
+        alreadyCompleted: true,
+        transaction: tx,
+        tenant: sanitizeTenant(tenant),
+      });
+      return;
+    }
+
+    tx.status = 'completed';
+    tenant.balanceKzt += tx.amountKzt;
+    persist();
+
+    res.json({
+      ok: true,
+      alreadyCompleted: false,
+      transaction: tx,
+      tenant: sanitizeTenant(tenant),
+    });
+  });
+
+  function handleGatewayWebhook(gateway: 'freedompay' | 'bcc') {
+    return (req: Request, res: Response) => {
+      const signature = req.header('x-signature');
+      const secret =
+        gateway === 'freedompay'
+          ? db.paymentGateways.freedompay.secretKey
+          : db.paymentGateways.bcc.secretKey;
+
+      const rawBody = (req as RequestWithRawBody).rawBody;
+      const verified =
+        (rawBody !== undefined && verifyPaymentSignature(rawBody, signature, secret)) ||
+        verifyPaymentSignature((req.body ?? {}) as Record<string, unknown>, signature, secret);
+
+      if (!verified) {
+        res.status(401).json({
+          error: 'Недействительная или отсутствующая HMAC-SHA256 подпись (X-Signature).',
+        });
+        return;
+      }
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const lookupId = String(body.paymentId || body.orderId || body.invoiceNumber || '').trim();
+      if (!lookupId) {
+        res.status(400).json({ error: 'Отсутствует paymentId или invoiceNumber в теле webhook.' });
+        return;
+      }
+
+      const tx = db.transactions.find(
+        (t) => t.id === lookupId || t.invoiceNumber === lookupId
+      );
+      if (!tx) {
+        res.status(404).json({ error: 'Транзакция не найдена.' });
+        return;
+      }
+
+      if (tx.status === 'completed') {
+        res.json({
+          ok: true,
+          gateway,
+          idempotent: true,
+          status: 'completed',
+          transaction: tx,
+        });
+        return;
+      }
+
+      const incomingStatus = String(body.status || 'completed').toLowerCase();
+      if (incomingStatus === 'failed' || incomingStatus === 'cancelled') {
+        res.json({
+          ok: true,
+          gateway,
+          idempotent: false,
+          status: 'pending',
+          transaction: tx,
+        });
+        return;
+      }
+
+      const tenant = db.tenants.find((t) => t.id === tx.tenantId);
+      if (!tenant) {
+        res.status(404).json({ error: 'Организация транзакции не найдена.' });
+        return;
+      }
+
+      tx.status = 'completed';
+      tenant.balanceKzt += tx.amountKzt;
+      persist();
+
+      res.json({
+        ok: true,
+        gateway,
+        idempotent: false,
+        status: 'completed',
+        transaction: tx,
+        tenantBalanceKzt: tenant.balanceKzt,
+      });
+    };
+  }
+
+  app.post('/api/payments/webhook/freedompay', handleGatewayWebhook('freedompay'));
+  app.post('/api/payments/webhook/bcc', handleGatewayWebhook('bcc'));
 
   app.post('/api/billing/subscribe', requireAuth, (req: AuthenticatedRequest, res) => {
     const tenant = getActiveTenant(req, res);
@@ -1253,12 +1673,13 @@ export function createApp(customDataFile?: string): Express {
     const role = String(body.role || 'operator') as UserRole;
     const language: UserLanguage = VALID_LANGUAGES.includes(body.language) ? body.language : 'ru';
 
-    if (!email || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       res.status(400).json({ error: 'Укажите корректный email.' });
       return;
     }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Пароль должен содержать минимум 6 символов.' });
+    const pwdCheck = validatePassword(password);
+    if (!pwdCheck.valid) {
+      res.status(400).json({ error: pwdCheck.error });
       return;
     }
     if (!name) {
@@ -1378,6 +1799,97 @@ export function createApp(customDataFile?: string): Express {
 
     persist();
     res.json({ plan });
+  });
+
+  app.get('/api/superadmin/payment-gateways', requireAuth, requireSuperadmin, (_req, res) => {
+    res.json({
+      paymentGateways: sanitizePaymentGateways(db.paymentGateways),
+    });
+  });
+
+  app.put('/api/superadmin/payment-gateways', requireAuth, requireSuperadmin, (req, res) => {
+    const body = req.body ?? {};
+
+    if (body.freedompay && typeof body.freedompay === 'object') {
+      const fp = body.freedompay as Record<string, unknown>;
+      if (typeof fp.enabled === 'boolean') db.paymentGateways.freedompay.enabled = fp.enabled;
+      if (typeof fp.merchantId === 'string') db.paymentGateways.freedompay.merchantId = fp.merchantId.trim();
+      if (typeof fp.testMode === 'boolean') db.paymentGateways.freedompay.testMode = fp.testMode;
+      if (typeof fp.callbackUrl === 'string') db.paymentGateways.freedompay.callbackUrl = fp.callbackUrl.trim();
+      if (fp.clearSecretKey) {
+        db.paymentGateways.freedompay.secretKey = '';
+      } else if (
+        typeof fp.secretKey === 'string' &&
+        fp.secretKey.trim().length > 0 &&
+        !fp.secretKey.includes('•••') &&
+        !fp.secretKey.includes('...')
+      ) {
+        db.paymentGateways.freedompay.secretKey = fp.secretKey.trim();
+      }
+    }
+
+    if (body.bcc && typeof body.bcc === 'object') {
+      const bcc = body.bcc as Record<string, unknown>;
+      if (typeof bcc.enabled === 'boolean') db.paymentGateways.bcc.enabled = bcc.enabled;
+      if (typeof bcc.merchantId === 'string') db.paymentGateways.bcc.merchantId = bcc.merchantId.trim();
+      if (typeof bcc.terminalId === 'string') db.paymentGateways.bcc.terminalId = bcc.terminalId.trim();
+      if (typeof bcc.testMode === 'boolean') db.paymentGateways.bcc.testMode = bcc.testMode;
+      if (typeof bcc.callbackUrl === 'string') db.paymentGateways.bcc.callbackUrl = bcc.callbackUrl.trim();
+      if (bcc.clearSecretKey) {
+        db.paymentGateways.bcc.secretKey = '';
+      } else if (
+        typeof bcc.secretKey === 'string' &&
+        bcc.secretKey.trim().length > 0 &&
+        !bcc.secretKey.includes('•••') &&
+        !bcc.secretKey.includes('...')
+      ) {
+        db.paymentGateways.bcc.secretKey = bcc.secretKey.trim();
+      }
+    }
+
+    persist();
+    res.json({
+      paymentGateways: sanitizePaymentGateways(db.paymentGateways),
+    });
+  });
+
+  app.get('/api/security/status', requireAuth, requireSuperadmin, (_req, res) => {
+    const summary: SecurityStatusSummary = {
+      headers: {
+        xContentTypeOptions: 'nosniff',
+        xFrameOptions: 'DENY',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        permissionsPolicy: 'camera=(), microphone=(), geolocation=()',
+        xXssProtection: '0',
+        contentSecurityPolicy: true,
+        xPoweredByDisabled: true,
+      },
+      rateLimiting: {
+        enabled: true,
+        loginMaxAttempts: LOGIN_MAX_ATTEMPTS,
+        registerMaxAttempts: REGISTER_MAX_ATTEMPTS,
+        windowMinutes: Math.round(LOGIN_WINDOW_MS / 60000),
+        recentBlockedAuthAttempts:
+          loginRateLimiter.getBlockedCount() + registerRateLimiter.getBlockedCount(),
+      },
+      authentication: {
+        passwordHashing: 'scrypt (16-byte random salt, 64-byte key, timingSafeEqual)',
+        tokenSigning: 'HMAC-SHA256 JWT (7d TTL)',
+        minPasswordLength: 6,
+      },
+      webhooks: {
+        hmacAlgorithm: 'HMAC-SHA256 (X-Signature)',
+        timingSafeComparison: true,
+        idempotentCrediting: true,
+      },
+      tenantIsolation: {
+        enforced: true,
+        prototypePollutionProtection: true,
+        routerOsScriptSanitizer: true,
+      },
+      checkedAt: new Date().toISOString(),
+    };
+    res.json(summary);
   });
 
   // Serve built frontend in production if dist/ exists

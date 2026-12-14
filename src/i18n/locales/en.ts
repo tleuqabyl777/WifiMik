@@ -109,6 +109,10 @@ export const en: TranslationDict = {
   'billing.payCard': 'Bank card',
   'billing.payStripe': 'Stripe (USD / EUR)',
   'billing.payInvoice': 'B2B Invoice',
+  'billing.payFreedomPay': 'Freedom Pay (Cards / Apple Pay / Google Pay)',
+  'billing.payBcc': 'Bank CenterCredit (BCC.kz)',
+  'billing.checkoutTitle': 'Payment & Balance Top-Up',
+  'billing.confirmPayment': 'Confirm Payment (Sandbox)',
 
   // Wizard
   'wizard.title': 'Quick Setup Wizard',
@@ -125,6 +129,21 @@ export const en: TranslationDict = {
   'wizard.prevStep': 'Back',
   'wizard.finishWizard': 'Finish setup',
   'wizard.copyCommand': 'Copy command',
+  'wizard.modeFreeSms': 'Free Wi-Fi (SMS · 322/NK)',
+  'wizard.modeEgovOsms': 'eGov QR + OSMS (Gov Services)',
+  'wizard.modePaid': 'Paid Wi-Fi (Freedom Pay / BCC)',
+  'wizard.modeHybrid': 'Hybrid (Promo + VIP)',
+  'wizard.equipmentTitle': 'Additional Equipment (Non-MikroTik)',
+  'wizard.addEquipment': 'Add Device & Get Setup Tips',
+
+  // Landing
+  'landing.navTopology': 'Topology',
+  'landing.navSmartWifi': 'Smart Internet',
+  'landing.navHowItWorks': 'How It Works',
+  'landing.navPricing': 'Pricing',
+  'landing.btnLogin': 'Sign In',
+  'landing.btnRegister': 'Sign Up',
+  'landing.backToLanding': 'Back to Home',
 
   // Alerts
   'alerts.title': '24/7 Alerts & Config Backups',

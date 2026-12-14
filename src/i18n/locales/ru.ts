@@ -107,6 +107,10 @@ export const ru = {
   'billing.payCard': 'Банковская карта',
   'billing.payStripe': 'Stripe (USD / EUR)',
   'billing.payInvoice': 'Счёт для юрлиц',
+  'billing.payFreedomPay': 'Freedom Pay (Карты / Apple Pay / Google Pay)',
+  'billing.payBcc': 'Банк ЦентрКредит (БЦК / BCC.kz)',
+  'billing.checkoutTitle': 'Оплата и пополнение баланса',
+  'billing.confirmPayment': 'Подтвердить оплату (Sandbox)',
 
   // Wizard
   'wizard.title': 'Мастер быстрой настройки',
@@ -123,6 +127,21 @@ export const ru = {
   'wizard.prevStep': 'Назад',
   'wizard.finishWizard': 'Завершить настройку',
   'wizard.copyCommand': 'Скопировать команду',
+  'wizard.modeFreeSms': 'Бесплатный Wi-Fi (SMS · 322/НҚ)',
+  'wizard.modeEgovOsms': 'eGov QR + ОСМС (Госуслуги)',
+  'wizard.modePaid': 'Платный Wi-Fi (Freedom Pay / БЦК)',
+  'wizard.modeHybrid': 'Гибридный (Промо + VIP)',
+  'wizard.equipmentTitle': 'Дополнительное оборудование (не MikroTik)',
+  'wizard.addEquipment': 'Добавить устройство и получить подсказки',
+
+  // Landing
+  'landing.navTopology': 'Топология',
+  'landing.navSmartWifi': 'Умный интернет',
+  'landing.navHowItWorks': 'Как это работает',
+  'landing.navPricing': 'Тарифы',
+  'landing.btnLogin': 'Вход',
+  'landing.btnRegister': 'Регистрация',
+  'landing.backToLanding': 'На главную',
 
   // Alerts
   'alerts.title': 'Алерты 24/7 и бэкапы конфигураций',

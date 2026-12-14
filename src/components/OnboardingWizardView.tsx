@@ -9,6 +9,8 @@ import {
   Coffee,
   Copy,
   CreditCard,
+  Lightbulb,
+  Network,
   Play,
   Plus,
   Router,
@@ -22,12 +24,16 @@ import {
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import type {
+  EquipmentRole,
+  EquipmentVendor,
   MikroTikDevice,
   OpenRouterSettings,
   ProvisionScenario,
   ProvisionScriptResponse,
   PublicTenant,
   SmsLedger,
+  WalledGardenRule,
+  WifiAccessMode,
 } from '../types';
 
 export interface OnboardingWizardViewProps {
@@ -106,6 +112,71 @@ const SCENARIOS: ScenarioPresetMeta[] = [
   },
 ];
 
+interface AccessModePreset {
+  id: WifiAccessMode;
+  titleKey: 'wizard.modeFreeSms' | 'wizard.modeEgovOsms' | 'wizard.modePaid' | 'wizard.modeHybrid';
+  desc: string;
+  walledGardenHosts: string[];
+  badge: string;
+  paidTariffKzt?: number;
+  paidDurationHours?: number;
+  freePromoMinutes?: number;
+  osmsWalledGardenEnabled?: boolean;
+}
+
+const ACCESS_MODES: AccessModePreset[] = [
+  {
+    id: 'free_sms',
+    titleKey: 'wizard.modeFreeSms',
+    desc: 'Классический бесплатный Wi-Fi с SMS-авторизацией по Приказу № 322/НҚ РК (25 ₸ / SMS).',
+    walledGardenHosts: ['14.kz', '*.14.kz'],
+    badge: '322/НҚ',
+  },
+  {
+    id: 'free_egov_osms',
+    titleKey: 'wizard.modeEgovOsms',
+    desc: 'Вход через eGov Mobile QR без затрат на SMS + бесплатный доступ к egov.kz и ОСМС (fms.kz).',
+    walledGardenHosts: ['egov.kz', '*.egov.kz', 'fms.kz', '*.fms.kz'],
+    badge: 'eGov + ОСМС',
+    osmsWalledGardenEnabled: true,
+  },
+  {
+    id: 'paid_portal',
+    titleKey: 'wizard.modePaid',
+    desc: 'Монетизация гостевого Wi-Fi: оплата картами через Freedom Pay и Банк ЦентрКредит (БЦК).',
+    walledGardenHosts: ['freedompay.kz', 'api.freedompay.kz', 'bcc.kz', 'epay.bcc.kz'],
+    badge: 'Freedom Pay / БЦК',
+    paidTariffKzt: 500,
+    paidDurationHours: 24,
+  },
+  {
+    id: 'hybrid_freemium',
+    titleKey: 'wizard.modeHybrid',
+    desc: '30 мин бесплатно за просмотр промо + безлимитный VIP-тариф через Freedom Pay / БЦК и eGov/ОСМС.',
+    walledGardenHosts: ['egov.kz', 'fms.kz', 'freedompay.kz', 'bcc.kz'],
+    badge: 'Промо + VIP',
+    paidTariffKzt: 500,
+    paidDurationHours: 24,
+    freePromoMinutes: 30,
+    osmsWalledGardenEnabled: true,
+  },
+];
+
+const WIZARD_VENDORS: Array<{
+  id: EquipmentVendor;
+  label: string;
+  role: EquipmentRole;
+  sampleName: string;
+}> = [
+  { id: 'ubiquiti', label: 'Ubiquiti UniFi', role: 'ap', sampleName: 'UniFi U6 Pro' },
+  { id: 'tplink_omada', label: 'TP-Link Omada', role: 'ap', sampleName: 'TP-Link EAP650' },
+  { id: 'ruijie', label: 'Ruijie / Reyee', role: 'ap', sampleName: 'Ruijie RAP2260' },
+  { id: 'keenetic', label: 'Keenetic', role: 'ap', sampleName: 'Keenetic ТД' },
+  { id: 'cisco_aruba', label: 'Cisco / Aruba', role: 'ap', sampleName: 'Aruba AP-505' },
+  { id: 'poe_switch', label: 'PoE-коммутатор', role: 'switch', sampleName: 'PoE Switch L2' },
+  { id: 'cctv_pos', label: 'Камеры / Кассы', role: 'cctv_pos', sampleName: 'Касса / CCTV' },
+];
+
 export function OnboardingWizardView({
   devices,
   selectedDevice,
@@ -120,6 +191,12 @@ export function OnboardingWizardView({
   const { t } = useI18n();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [scenario, setScenario] = useState<ProvisionScenario>('cafe');
+  const [accessMode, setAccessMode] = useState<WifiAccessMode>(
+    selectedDevice?.config.hotspot.accessMode || 'free_egov_osms'
+  );
+  const [paidTariffKzt, setPaidTariffKzt] = useState<number>(
+    selectedDevice?.config.hotspot.paidTariffKzt ?? 500
+  );
   const [bindTab, setBindTab] = useState<'terminal' | 'form'>('terminal');
 
   // Provisioning script state
@@ -128,6 +205,13 @@ export function OnboardingWizardView({
   const [applyingPreset, setApplyingPreset] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [showFullRsc, setShowFullRsc] = useState(false);
+
+  // Step 2 Non-MikroTik Equipment Advisor state
+  const [eqVendor, setEqVendor] = useState<EquipmentVendor>('ubiquiti');
+  const [eqRole, setEqRole] = useState<EquipmentRole>('ap');
+  const [eqHints, setEqHints] = useState<string[]>([]);
+  const [loadingEqHints, setLoadingEqHints] = useState(false);
+  const [addingEq, setAddingEq] = useState(false);
 
   // Quick device bind form
   const [newDevName, setNewDevName] = useState('');
@@ -139,6 +223,7 @@ export function OnboardingWizardView({
 
   // Step 3 branding & compliance
   const activePreset = SCENARIOS.find((s) => s.id === scenario) || SCENARIOS[0];
+  const activeAccessPreset = ACCESS_MODES.find((m) => m.id === accessMode) || ACCESS_MODES[0];
   const [portalTitle, setPortalTitle] = useState(
     selectedDevice?.config.portal.title || activePreset.portalTitle
   );
@@ -163,12 +248,19 @@ export function OnboardingWizardView({
     }
   };
 
+  const handleSelectAccessMode = (next: WifiAccessMode) => {
+    setAccessMode(next);
+    if (next === 'free_egov_osms' || next === 'hybrid_freemium') {
+      setEgovEnabled(true);
+    }
+  };
+
   useEffect(() => {
     if (step !== 2 || !selectedDevice) return;
     let cancelled = false;
     setLoadingScript(true);
     api
-      .getProvisionScript(selectedDevice.id, scenario, false)
+      .getProvisionScript(selectedDevice.id, scenario, false, accessMode)
       .then((res) => {
         if (!cancelled) setProvision(res);
       })
@@ -181,7 +273,55 @@ export function OnboardingWizardView({
     return () => {
       cancelled = true;
     };
-  }, [step, selectedDevice?.id, scenario]);
+  }, [step, selectedDevice?.id, scenario, accessMode]);
+
+  useEffect(() => {
+    if (step !== 2) return;
+    let cancelled = false;
+    setLoadingEqHints(true);
+    api
+      .previewEquipmentHints({
+        vendor: eqVendor,
+        role: eqRole,
+        guestVlanId: activePreset.vlanId,
+        mgmtVlanId: selectedDevice?.config.vlan.mgmtVlanId ?? 10,
+      })
+      .then((res) => {
+        if (!cancelled) setEqHints(res.hints);
+      })
+      .catch(() => {
+        if (!cancelled) setEqHints([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEqHints(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, eqVendor, eqRole, activePreset.vlanId, selectedDevice?.config.vlan.mgmtVlanId]);
+
+  const handleQuickAddEquipment = async () => {
+    if (!selectedDevice) {
+      onToast('Сначала привяжите устройство MikroTik.', true);
+      return;
+    }
+    const vendorMeta = WIZARD_VENDORS.find((v) => v.id === eqVendor);
+    setAddingEq(true);
+    try {
+      await api.addEquipment(selectedDevice.id, {
+        vendor: eqVendor,
+        name: vendorMeta?.sampleName || eqVendor,
+        role: eqRole,
+        vlanId: eqRole === 'cctv_pos' ? selectedDevice.config.vlan.mgmtVlanId : activePreset.vlanId,
+      });
+      await onRefreshState();
+      onToast(`Оборудование «${vendorMeta?.label || eqVendor}» добавлено к «${selectedDevice.name}»!`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : t('common.error'), true);
+    } finally {
+      setAddingEq(false);
+    }
+  };
 
   const fallbackOneLiner = `/tool fetch url="https://${tenant.domain || 'panel.14.kz'}/provision/${scenario}.rsc" mode=https dst-path=14kz-setup.rsc; /import 14kz-setup.rsc`;
   const terminalCommand = provision?.oneLiner || fallbackOneLiner;
@@ -204,10 +344,12 @@ export function OnboardingWizardView({
     }
     setApplyingPreset(true);
     try {
-      const res = await api.getProvisionScript(selectedDevice.id, scenario, true);
+      const res = await api.getProvisionScript(selectedDevice.id, scenario, true, accessMode);
       setProvision(res);
       await onRefreshState();
-      onToast(`Пресет «${t(activePreset.titleKey)}» применён к «${selectedDevice.name}».`);
+      onToast(
+        `Пресет «${t(activePreset.titleKey)}» (${t(activeAccessPreset.titleKey)}) применён к «${selectedDevice.name}».`,
+      );
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('common.error'), true);
     } finally {
@@ -256,6 +398,20 @@ export function OnboardingWizardView({
     if (selectedDevice) {
       setSavingBranding(true);
       try {
+        const existingWg = selectedDevice.config.walledGarden || [];
+        const existingHosts = new Set(existingWg.map((w) => w.dstHost.toLowerCase()));
+        const extraWg: WalledGardenRule[] = [];
+        for (const host of activeAccessPreset.walledGardenHosts) {
+          if (!existingHosts.has(host.toLowerCase())) {
+            extraWg.push({
+              id: `wg-mode-${host.replace(/[^a-z0-9]/gi, '-')}`,
+              dstHost: host,
+              comment: `Auto: ${activeAccessPreset.badge}`,
+              enabled: true,
+            });
+          }
+        }
+
         await api.updateConfig(
           selectedDevice.id,
           {
@@ -265,7 +421,16 @@ export function OnboardingWizardView({
               rateLimitUpMbps: Math.max(5, Math.round(speedMbps * 0.6)),
               sessionTimeoutMin: activePreset.sessionMin,
               autoLoginDisabled: true,
+              accessMode,
+              paidTariffKzt:
+                accessMode === 'paid_portal' || accessMode === 'hybrid_freemium'
+                  ? paidTariffKzt
+                  : undefined,
+              paidDurationHours: activeAccessPreset.paidDurationHours,
+              freePromoMinutes: activeAccessPreset.freePromoMinutes,
+              osmsWalledGardenEnabled: Boolean(activeAccessPreset.osmsWalledGardenEnabled),
             },
+            walledGarden: [...existingWg, ...extraWg],
             portal: {
               ...selectedDevice.config.portal,
               title: portalTitle.trim() || activePreset.portalTitle,
@@ -277,7 +442,9 @@ export function OnboardingWizardView({
           true
         );
         await onRefreshState();
-        onToast(`Настройки портала и QoS (${speedMbps} Мбит/с) сохранены!`);
+        onToast(
+          `Режим «${t(activeAccessPreset.titleKey)}», Walled Garden и QoS (${speedMbps} Мбит/с) сохранены!`,
+        );
       } catch (err) {
         onToast(err instanceof Error ? err.message : t('common.error'), true);
       } finally {
@@ -389,9 +556,77 @@ export function OnboardingWizardView({
             })}
           </div>
 
+          {/* 1-Click Wi-Fi Access Mode Picker */}
+          <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-subtle)' }}>
+            <div style={{ marginBottom: 12 }}>
+              <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Режим раздачи Wi-Fi (настройка Walled Garden и тарифов в 1 клик)
+              </h4>
+              <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                Выберите модель доступа — система автоматически откроет нужные домены (<span className="mono">egov.kz</span>, <span className="mono">fms.kz</span> ОСМС, <span className="mono">freedompay.kz</span>, <span className="mono">bcc.kz</span>) без ручной настройки RouterOS.
+              </p>
+            </div>
+
+            <div className="wizard-scenario-grid">
+              {ACCESS_MODES.map((mode) => {
+                const selected = accessMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    className={`wizard-scenario-card ${selected ? 'selected' : ''}`}
+                    onClick={() => handleSelectAccessMode(mode.id)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                      <span className={`badge ${selected ? 'badge-warning' : 'badge-neutral'}`}>
+                        {mode.badge}
+                      </span>
+                      {selected && <CheckCircle2 size={16} color="var(--brand)" />}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {t(mode.titleKey)}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      {mode.desc}
+                    </div>
+                    <div className="mono" style={{ fontSize: 11, color: 'var(--info)', marginTop: 'auto', paddingTop: 4 }}>
+                      WG: {mode.walledGardenHosts.join(', ')}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(accessMode === 'paid_portal' || accessMode === 'hybrid_freemium') && (
+              <div
+                className="toggle-row"
+                style={{ marginTop: 12, background: 'var(--warning-soft)', borderColor: 'var(--brand)' }}
+              >
+                <div>
+                  <div className="toggle-title">Стоимость платного VIP-доступа (24 часа)</div>
+                  <div className="toggle-sub">
+                    Оплата через Freedom Pay / Банк ЦентрКредит (БЦК) прямо на Captive Portal
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="number"
+                    min={100}
+                    step={100}
+                    className="input mono"
+                    style={{ width: 110 }}
+                    value={paidTariffKzt}
+                    onChange={(e) => setPaidTariffKzt(Number(e.target.value))}
+                  />
+                  <span style={{ fontWeight: 700 }}>₸</span>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="wizard-footer">
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              Выбран шаблон: <strong>{t(activePreset.titleKey)}</strong> · L2-изоляция и запрет автовхода (322/НҚ) включены автоматически.
+              Шаблон: <strong>{t(activePreset.titleKey)}</strong> · Режим: <strong>{t(activeAccessPreset.titleKey)}</strong> · Приказ № 322/НҚ включён.
             </div>
             <button
               id="wizard-next-1"
@@ -589,6 +824,97 @@ export function OnboardingWizardView({
               </div>
             </form>
           )}
+
+          {/* Non-MikroTik Equipment Smart Advisor (Step 2) */}
+          <div
+            style={{
+              marginTop: 22,
+              paddingTop: 18,
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <Network size={16} color="var(--brand)" />
+                  {t('wizard.equipmentTitle')} (UniFi, TP-Link Omada, Ruijie, Keenetic, PoE, Камеры/Кассы)
+                </h4>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Нажмите на ваше оборудование — сразу покажем, в какой порт и VLAN подключить его к MikroTik.
+                </p>
+              </div>
+              <span className="badge badge-info mono">
+                Guest VLAN {activePreset.vlanId}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {WIZARD_VENDORS.map((v) => {
+                const selected = eqVendor === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`btn btn-sm ${selected ? 'btn-dark' : 'btn-secondary'}`}
+                    onClick={() => {
+                      setEqVendor(v.id);
+                      setEqRole(v.role);
+                    }}
+                  >
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}>
+                <Lightbulb size={15} color="var(--brand)" />
+                Пошаговая инструкция подключения ({WIZARD_VENDORS.find((v) => v.id === eqVendor)?.label})
+              </div>
+              {loadingEqHints ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Загружаем подсказки...</div>
+              ) : (
+                <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {eqHints.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ol>
+              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={addingEq || !selectedDevice}
+                  onClick={() => void handleQuickAddEquipment()}
+                >
+                  <Plus size={13} />
+                  {addingEq ? 'Сохранение...' : t('wizard.addEquipment')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onNavigate('ai')}
+                >
+                  <Bot size={13} />
+                  Спросить ИИ-инженера про это устройство
+                </button>
+              </div>
+            </div>
+          </div>
 
           <div className="wizard-footer">
             <button type="button" className="btn btn-secondary" onClick={() => setStep(1)}>

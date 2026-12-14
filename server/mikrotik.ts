@@ -1,4 +1,11 @@
-import type { MikroTikDevice, ProvisionScenario, ProvisionScriptResponse } from '../src/types.js';
+import type {
+  EquipmentRole,
+  EquipmentVendor,
+  MikroTikDevice,
+  ProvisionScenario,
+  ProvisionScriptResponse,
+  WifiAccessMode,
+} from '../src/types.js';
 
 export interface MikroTikTestResult {
   reachable: boolean;
@@ -18,6 +25,105 @@ export interface MikroTikPushResult {
   appliedCount: number;
   message: string;
   details: string[];
+}
+
+/**
+ * Sanitizes any string before interpolating it into RouterOS (.rsc) scripts.
+ * Strips ASCII control characters, newlines, quotes, semicolons, brackets,
+ * backticks, variable expansion ($), and pipes to prevent command injection.
+ */
+export function sanitizeRouterOsString(input: unknown, maxLen = 120): string {
+  const raw = String(input ?? '');
+  return raw
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/["';\[\]{}$`\\|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function getEquipmentSmartHints(
+  vendor: EquipmentVendor,
+  role: EquipmentRole,
+  guestVlanId: number,
+  mgmtVlanId: number
+): string[] {
+  const gVlan = Number.isFinite(guestVlanId) && guestVlanId > 0 ? Math.round(guestVlanId) : 100;
+  const mVlan = Number.isFinite(mgmtVlanId) && mgmtVlanId > 0 ? Math.round(mgmtVlanId) : 10;
+
+  if (vendor === 'cctv_pos' || role === 'cctv_pos') {
+    return [
+      `Подключите камеры видеонаблюдения, кассы и POS-терминалы строго в служебный VLAN ${mVlan} (Management/Staff) — никогда не подключайте их в гостевой VLAN ${gVlan}.`,
+      `На порту коммутатора для этого устройства укажите Access (Untagged) VLAN ${mVlan} без тегирования гостевого трафика.`,
+      `Firewall на MikroTik автоматически блокирует любой трафик из гостевого VLAN ${gVlan} в VLAN ${mVlan}, защищая кассы и видеонаблюдение от гостей.`,
+      'При необходимости удалённого доступа к камерам используйте только WireGuard VPN (wg-14kz), а не проброс портов в интернет.',
+    ];
+  }
+
+  switch (vendor) {
+    case 'ubiquiti':
+      return [
+        `В UniFi Network Controller откройте Settings → Networks и создайте сеть «Guest Wi-Fi» (VLAN-Only) с VLAN ID = ${gVlan}.`,
+        `В Settings → WiFi создайте открытый SSID (без пароля WPA2/WPA3) и привяжите его к VLAN ${gVlan}.`,
+        'Обязательно включите «Client Device Isolation» (L2 Isolation) в настройках Wi-Fi сети, чтобы гости не видели смартфоны друг друга.',
+        `Порт коммутатора к точке Ubiquiti настройте как Trunk: Native/Untagged VLAN ${mVlan} (управление точкой) + Tagged VLAN ${gVlan} (гости).`,
+        'НЕ включайте встроенный UniFi Guest Portal — авторизация и SMS/eGov-портал работают на MikroTik HotSpot.',
+      ];
+
+    case 'tplink_omada':
+      return [
+        `В контроллере TP-Link Omada откройте Settings → Wired Networks → LAN и добавьте профиль VLAN ${gVlan} (Purpose: VLAN).`,
+        `В Settings → Wireless Networks создайте открытый SSID для гостей, в разделе Advanced укажите VLAN ID = ${gVlan}.`,
+        'Включите опцию «Guest Network» только для L2-изоляции клиентов, но ОТКЛЮЧИТЕ встроенный Omada Captive Portal (чтобы не конфликтовал с MikroTik).',
+        `На порту PoE-коммутатора к точке Omada оставьте Untagged VLAN ${mVlan} (для связи с контроллером) и добавьте Tagged VLAN ${gVlan}.`,
+      ];
+
+    case 'ruijie':
+      return [
+        `В Ruijie Cloud / Reyee откройте Project → Wireless → SSID и создайте гостевой SSID без шифрования (Open).`,
+        `В параметрах SSID задайте VLAN ID = ${gVlan} и активируйте «Wireless Client Isolation» (изоляция клиентов).`,
+        `На uplink-порту к MikroTik и портах к точкам доступа настройте Trunk: Native VLAN ${mVlan}, Allowed/Tagged VLAN ${gVlan}.`,
+        'Отключите Cloud Captive Portal в Ruijie Cloud — перенаправление на страницу входа выполнит MikroTik HotSpot.',
+      ];
+
+    case 'keenetic':
+      return [
+        'Переведите Keenetic в режим «Точка доступа / Ретранслятор» (Общие настройки → Режим работы), чтобы отключить двойной NAT и DHCP-сервер.',
+        `Если используется сегментация по VLAN, привяжите гостевой Wi-Fi сегмент к VLAN ID ${gVlan}, а управление роутером оставьте в VLAN ${mVlan}.`,
+        'В разделе Wi-Fi включите «Изоляция клиентов» (Isolate clients) и отключите встроенный гостевой DHCP — IP-адреса должен выдавать только MikroTik.',
+        `Подключите кабель от MikroTik (или PoE-коммутатора с VLAN ${gVlan}) в LAN-порт Keenetic.`,
+      ];
+
+    case 'cisco_aruba':
+      return [
+        `На контроллере/точке Cisco или Aruba Instant создайте открытый WLAN/SSID и привяжите его к динамическому/статическому VLAN ${gVlan}.`,
+        'Включите «Client Isolation» / «Deny inter-user bridging» на профиле WLAN для соблюдения L2-изоляции.',
+        `На порту коммутатора настройте switchport mode trunk, native vlan ${mVlan}, allowed vlan add ${gVlan}.`,
+        'Убедитесь, что встроенный WebAuth / Captive Portal отключён — авторизация идёт через MikroTik + FreeRADIUS 14.kz.',
+      ];
+
+    case 'poe_switch':
+      return [
+        `Настройте uplink-порт к MikroTik как Trunk: Untagged (Native) VLAN ${mVlan} + Tagged VLAN ${gVlan}.`,
+        `Для всех портов, куда подключены Wi-Fi точки доступа, укажите Untagged VLAN ${mVlan} (управление точкой) и Tagged VLAN ${gVlan} (трафик гостей).`,
+        `Для портов видеонаблюдения, касс и офисных ПК назначьте строго Access (Untagged) VLAN ${mVlan}.`,
+        'Проверьте бюджет PoE (802.3af/at) на коммутаторе: закладывайте минимум 12–15 Вт на каждую Wi-Fi точку доступа.',
+      ];
+
+    default:
+      return role === 'switch'
+        ? [
+            `Создайте на коммутаторе два VLAN: служебный VLAN ${mVlan} (управление) и гостевой VLAN ${gVlan} (HotSpot).`,
+            `Uplink-порт к MikroTik переведите в Trunk (Untagged ${mVlan}, Tagged ${gVlan}).`,
+            `На портах к точкам доступа включите Tagged VLAN ${gVlan}, а порты офисного оборудования оставьте в VLAN ${mVlan}.`,
+          ]
+        : [
+            'Переведите устройство в режим «Точка доступа / Bridge» (без собственного NAT и DHCP-сервера).',
+            `Настройте открытый гостевой Wi-Fi (SSID) в VLAN ${gVlan} и включите изоляцию клиентов (Client Isolation / AP Isolation).`,
+            `Оставьте интерфейс управления устройством в служебном VLAN ${mVlan}, чтобы гости не имели доступа к веб-интерфейсу.`,
+            'Не включайте встроенный Captive Portal на устройстве — страницу входа и Приказ № 322/НҚ обслуживает MikroTik.',
+          ];
+  }
 }
 
 function authHeader(username: string, password: string): string {
@@ -219,10 +325,97 @@ export async function disconnectMikroTikSession(
   }
 }
 
+const ACCESS_MODE_LABELS: Record<WifiAccessMode, string> = {
+  free_sms: 'Бесплатный Wi-Fi (SMS OTP · Приказ № 322/НҚ)',
+  free_egov_osms: 'Бесплатный Wi-Fi (SMS + eGov Mobile QR + ОСМС)',
+  paid_portal: 'Платный Wi-Fi (Captive Portal + Freedom Pay / БЦК)',
+  hybrid_freemium: 'Гибридный Freemium Wi-Fi (Бесплатный промо + Платный тариф)',
+};
+
+function buildAccessModeWalledGardenEntries(
+  accessMode: WifiAccessMode,
+  osmsEnabled: boolean
+): Array<{ dstHost: string; comment: string }> {
+  const entries: Array<{ dstHost: string; comment: string }> = [];
+
+  if (accessMode === 'free_egov_osms' || osmsEnabled) {
+    entries.push(
+      { dstHost: '*.egov.kz', comment: 'eGov Mobile QR / Smart Bridge' },
+      { dstHost: 'fms.kz', comment: 'ОСМС (Фонд социального медицинского страхования)' },
+      { dstHost: '*.fms.kz', comment: 'ОСМС поддомены и сервисы проверки статуса' }
+    );
+  }
+
+  if (accessMode === 'paid_portal' || accessMode === 'hybrid_freemium') {
+    entries.push(
+      { dstHost: 'api.freedompay.kz', comment: 'Freedom Pay эквайринг' },
+      { dstHost: 'bcc.kz', comment: 'Банк ЦентрКредит (БЦК)' },
+      { dstHost: 'epay.bcc.kz', comment: 'БЦК интернет-эквайринг' }
+    );
+  }
+
+  return entries;
+}
+
+export function toSafeInt(val: unknown, fallback: number, min = 1, max = 65535): number {
+  if (typeof val === 'boolean' || val === null || val === undefined || val === '') {
+    return fallback;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num)) {
+    return fallback;
+  }
+  const rounded = Math.round(num);
+  if (rounded < min || rounded > max) {
+    return Math.min(max, Math.max(min, rounded));
+  }
+  return rounded;
+}
+
 export function generateRouterOsBootstrapScript(device: MikroTikDevice): string {
-  const { hotspot, vlan, walledGarden, blacklist } = device.config;
-  const wgRules = walledGarden
-    .filter((r) => r.enabled)
+  const { hotspot, vlan, walledGarden, blacklist, portal } = device.config;
+  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-14kz';
+  const safeLocation = sanitizeRouterOsString(device.location, 100);
+  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.14.kz';
+  const safeWireguardIp = sanitizeRouterOsString(device.wireguardIp, 45) || '10.14.254.10';
+  const safeGuestSubnet = sanitizeRouterOsString(vlan.guestSubnet, 45) || '10.100.0.0/21';
+  const safeDhcpPool = sanitizeRouterOsString(vlan.dhcpPool, 64) || '10.100.0.20-10.100.7.250';
+  const safeRadiusIp = sanitizeRouterOsString(vlan.radiusServerIp, 45) || '10.14.10.20';
+
+  const safePort = toSafeInt(device.port, 443, 1, 65535);
+  const safeGuestVlanId = toSafeInt(vlan.guestVlanId, 100, 1, 4094);
+  const safeMgmtVlanId = toSafeInt(vlan.mgmtVlanId, 10, 1, 4094);
+  const safeCoaPort = toSafeInt(vlan.coaPort, 3799, 1, 65535);
+  const safeRateUp = toSafeInt(hotspot.rateLimitUpMbps, 10, 1, 10000);
+  const safeRateDown = toSafeInt(hotspot.rateLimitDownMbps, 15, 1, 10000);
+  const safeSessionMin = toSafeInt(hotspot.sessionTimeoutMin, 120, 1, 43200);
+  const safeIdleMin = toSafeInt(hotspot.idleTimeoutMin, 20, 1, 1440);
+  const safeSharedUsers = toSafeInt(hotspot.sharedUsers, 1, 1, 100);
+  const safePaidTariffKzt = toSafeInt(hotspot.paidTariffKzt, 500, 0, 10000000);
+  const safePaidDurationHours = toSafeInt(hotspot.paidDurationHours, 24, 1, 720);
+  const safeFreePromoMinutes = toSafeInt(hotspot.freePromoMinutes, 15, 1, 1440);
+
+  const accessMode: WifiAccessMode =
+    hotspot.accessMode ?? (portal.egovOptionEnabled ? 'free_egov_osms' : 'free_sms');
+  const osmsEnabled = Boolean(hotspot.osmsWalledGardenEnabled || accessMode === 'free_egov_osms');
+
+  const seenHosts = new Set<string>();
+  const combinedWg: Array<{ dstHost: string; comment: string }> = [];
+
+  for (const r of walledGarden.filter((item) => item.enabled)) {
+    const dstHost = sanitizeRouterOsString(r.dstHost, 100);
+    if (!dstHost || seenHosts.has(dstHost.toLowerCase())) continue;
+    seenHosts.add(dstHost.toLowerCase());
+    combinedWg.push({ dstHost, comment: sanitizeRouterOsString(r.comment, 80) });
+  }
+
+  for (const autoEntry of buildAccessModeWalledGardenEntries(accessMode, osmsEnabled)) {
+    if (seenHosts.has(autoEntry.dstHost.toLowerCase())) continue;
+    seenHosts.add(autoEntry.dstHost.toLowerCase());
+    combinedWg.push(autoEntry);
+  }
+
+  const wgRules = combinedWg
     .map(
       (r) =>
         `/ip hotspot walled-garden add dst-host="${r.dstHost}" action=allow comment="14.kz: ${r.comment}"`
@@ -231,44 +424,57 @@ export function generateRouterOsBootstrapScript(device: MikroTikDevice): string 
 
   const blRules = blacklist
     .filter((r) => r.enabled)
-    .map(
-      (r) =>
-        `/ip dns static add name="${r.domain}" address=0.0.0.0 comment="14.kz-block: ${r.category}"`
-    )
+    .map((r) => {
+      const domain = sanitizeRouterOsString(r.domain, 100);
+      const category = sanitizeRouterOsString(r.category, 60);
+      return domain
+        ? `/ip dns static add name="${domain}" address=0.0.0.0 comment="14.kz-block: ${category}"`
+        : '';
+    })
+    .filter(Boolean)
     .join('\n');
+
+  const accessModeNote =
+    accessMode === 'paid_portal'
+      ? `# Тариф платного доступа: ${safePaidTariffKzt} KZT / ${safePaidDurationHours}ч`
+      : accessMode === 'hybrid_freemium'
+        ? `# Гибридный режим: ${safeFreePromoMinutes} мин бесплатно, далее ${safePaidTariffKzt} KZT / ${safePaidDurationHours}ч`
+        : '# Бесплатный доступ с обязательной идентификацией (Приказ № 322/НҚ РК)';
 
   return `# ===================================================================
 # ИП «14.kz» · Конфигурация MikroTik RouterOS v7 (Приказ № 322/НҚ РК)
-# Объект: ${device.name} (${device.location})
+# Объект: ${safeName} (${safeLocation})
 # Архитектура: ${device.architecture === 'chr' ? 'Сервер с MikroTik CHR (несколько NIC)' : 'Аппаратный MikroTik'}
-# Портал: https://${device.portalDomain} (TLS 1.3)
+# Режим доступа: ${ACCESS_MODE_LABELS[accessMode]} [${accessMode}]
+${accessModeNote}
+# Портал: https://${safePortalDomain} (TLS 1.3)
 # ===================================================================
 
-/system identity set name="${device.name.replace(/"/g, '')}"
+/system identity set name="${safeName}"
 
 # 1. Включение REST API поверх HTTPS и WireGuard для мониторинга 14.kz 24/7
-/ip service set www-ssl disabled=no port=${device.port}
+/ip service set www-ssl disabled=no port=${safePort}
 /interface wireguard add name=wg-14kz listen-port=51820 comment="14.kz Monitoring & Mgmt VPN"
-/ip address add address=${device.wireguardIp}/24 interface=wg-14kz
+/ip address add address=${safeWireguardIp}/24 interface=wg-14kz
 
-# 2. Изоляция VLAN (Гостевой VLAN ${vlan.guestVlanId} / Служебный Mgmt VLAN ${vlan.mgmtVlanId})
-/interface vlan add name=vlan-guest-${vlan.guestVlanId} vlan-id=${vlan.guestVlanId} interface=bridge-trunk
-/interface vlan add name=vlan-mgmt-${vlan.mgmtVlanId} vlan-id=${vlan.mgmtVlanId} interface=bridge-trunk
-/ip address add address=${vlan.guestSubnet.replace('.0/', '.1/')} interface=vlan-guest-${vlan.guestVlanId}
-/ip pool add name=pool-guest ranges=${vlan.dhcpPool}
-${vlan.l2ClientIsolation ? '/interface bridge port set [find interface=vlan-guest-' + vlan.guestVlanId + '] horizon=1 comment="L2 Client Isolation"' : '# L2 Client Isolation отключён'}
+# 2. Изоляция VLAN (Гостевой VLAN ${safeGuestVlanId} / Служебный Mgmt VLAN ${safeMgmtVlanId})
+/interface vlan add name=vlan-guest-${safeGuestVlanId} vlan-id=${safeGuestVlanId} interface=bridge-trunk
+/interface vlan add name=vlan-mgmt-${safeMgmtVlanId} vlan-id=${safeMgmtVlanId} interface=bridge-trunk
+/ip address add address=${safeGuestSubnet.replace('.0/', '.1/')} interface=vlan-guest-${safeGuestVlanId}
+/ip pool add name=pool-guest ranges=${safeDhcpPool}
+${vlan.l2ClientIsolation ? '/interface bridge port set [find interface=vlan-guest-' + safeGuestVlanId + '] horizon=1 comment="L2 Client Isolation"' : '# L2 Client Isolation отключён'}
 
 # 3. Защита от доступа в служебную сеть (Firewall Isolation)
-/ip firewall filter add chain=forward in-interface=vlan-guest-${vlan.guestVlanId} out-interface=vlan-mgmt-${vlan.mgmtVlanId} action=drop comment="14.kz: Isolate Guest from Mgmt"
-/ip firewall filter add chain=forward in-interface=vlan-guest-${vlan.guestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="14.kz: Block P2P/Torrents"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} out-interface=vlan-mgmt-${safeMgmtVlanId} action=drop comment="14.kz: Isolate Guest from Mgmt"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="14.kz: Block P2P/Torrents"
 
 # 4. HotSpot + FreeRADIUS + CoA (Запрет автовхода по Приказу № 322/НҚ)
-/radius add service=hotspot address=${vlan.radiusServerIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
-/radius incoming set accept=yes port=${vlan.coaPort}
-/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${device.portalDomain}"
-/ip hotspot user profile set [find default=yes] rate-limit="${hotspot.rateLimitUpMbps}M/${hotspot.rateLimitDownMbps}M" session-timeout=${hotspot.sessionTimeoutMin}m idle-timeout=${hotspot.idleTimeoutMin}m shared-users=${hotspot.sharedUsers}
+/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
+/radius incoming set accept=yes port=${safeCoaPort}
+/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"
+/ip hotspot user profile set [find default=yes] rate-limit="${safeRateUp}M/${safeRateDown}M" session-timeout=${safeSessionMin}m idle-timeout=${safeIdleMin}m shared-users=${safeSharedUsers}
 
-# 5. Walled Garden (Белые списки до авторизации: портал, SMS, eGov)
+# 5. Walled Garden (Белые списки до авторизации: портал, SMS, eGov/ОСМС, эквайринг)
 ${wgRules || '# Нет активных правил Walled Garden'}
 
 # 6. Блокировка нежелательных ресурсов (Чёрный список DNS)
@@ -287,6 +493,7 @@ export const PROVISION_SCENARIO_PRESETS: Record<
     guestVlanId: number;
     l2ClientIsolation: boolean;
     egovOptionEnabled: boolean;
+    defaultAccessMode: WifiAccessMode;
   }
 > = {
   cafe: {
@@ -298,6 +505,7 @@ export const PROVISION_SCENARIO_PRESETS: Record<
     guestVlanId: 100,
     l2ClientIsolation: true,
     egovOptionEnabled: false,
+    defaultAccessMode: 'free_sms',
   },
   park: {
     label: 'Парк / Набережная (Городской Wi-Fi)',
@@ -308,6 +516,7 @@ export const PROVISION_SCENARIO_PRESETS: Record<
     guestVlanId: 100,
     l2ClientIsolation: true,
     egovOptionEnabled: true,
+    defaultAccessMode: 'free_egov_osms',
   },
   mall: {
     label: 'ТРЦ / Торговый центр',
@@ -318,6 +527,7 @@ export const PROVISION_SCENARIO_PRESETS: Record<
     guestVlanId: 200,
     l2ClientIsolation: true,
     egovOptionEnabled: true,
+    defaultAccessMode: 'hybrid_freemium',
   },
   office: {
     label: 'Бизнес-центр / Коворкинг',
@@ -328,30 +538,55 @@ export const PROVISION_SCENARIO_PRESETS: Record<
     guestVlanId: 150,
     l2ClientIsolation: true,
     egovOptionEnabled: false,
+    defaultAccessMode: 'free_sms',
   },
 };
 
 export function generateProvisionScript(
   device: MikroTikDevice,
-  scenario: ProvisionScenario
+  scenario: ProvisionScenario,
+  accessModeOverride?: WifiAccessMode
 ): ProvisionScriptResponse {
   const preset = PROVISION_SCENARIO_PRESETS[scenario] ?? PROVISION_SCENARIO_PRESETS.cafe;
-  const safeName = device.name.replace(/"/g, '');
+  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-14kz';
+  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.14.kz';
+  const safeWireguardIp = sanitizeRouterOsString(device.wireguardIp, 45) || '10.14.254.10';
+  const safeRadiusIp = sanitizeRouterOsString(device.config.vlan.radiusServerIp, 45) || '10.14.10.20';
+
+  const safePort = toSafeInt(device.port, 443, 1, 65535);
+  const safeCoaPort = toSafeInt(device.config.vlan.coaPort, 3799, 1, 65535);
   const guestSubnet = `10.${preset.guestVlanId}.0.0/21`;
   const guestGateway = `10.${preset.guestVlanId}.0.1/21`;
   const dhcpPool = `10.${preset.guestVlanId}.0.20-10.${preset.guestVlanId}.7.250`;
-  const mgmtVlanId = device.config.vlan.mgmtVlanId || 10;
+  const mgmtVlanId = toSafeInt(device.config.vlan.mgmtVlanId, 10, 1, 4094);
+
+  const accessMode: WifiAccessMode =
+    accessModeOverride ?? device.config.hotspot.accessMode ?? preset.defaultAccessMode;
+  const osmsEnabled = Boolean(
+    device.config.hotspot.osmsWalledGardenEnabled ||
+      accessMode === 'free_egov_osms' ||
+      preset.egovOptionEnabled
+  );
+
+  const extraWgEntries = buildAccessModeWalledGardenEntries(accessMode, osmsEnabled);
+  const extraWgLines = extraWgEntries
+    .map(
+      (entry) =>
+        `/ip hotspot walled-garden add dst-host="${entry.dstHost}" action=allow comment="14.kz: ${entry.comment}"`
+    )
+    .join('\n');
 
   const rscScript = `# ===================================================================
 # ИП «14.kz» · Auto-Provisioning RouterOS v7 (Приказ № 322/НҚ РК)
 # Сценарий: ${preset.label} (${scenario})
-# Устройство: ${safeName} (${device.portalDomain})
+# Режим доступа: ${ACCESS_MODE_LABELS[accessMode]} [${accessMode}]
+# Устройство: ${safeName} (${safePortalDomain})
 # ===================================================================
 
 /system identity set name="${safeName}"
-/ip service set www-ssl disabled=no port=${device.port}
+/ip service set www-ssl disabled=no port=${safePort}
 /interface wireguard add name=wg-14kz listen-port=51820 comment="14.kz SaaS Mgmt VPN"
-/ip address add address=${device.wireguardIp}/24 interface=wg-14kz
+/ip address add address=${safeWireguardIp}/24 interface=wg-14kz
 
 # Гостевой VLAN ${preset.guestVlanId} + L2 Client Isolation
 /interface vlan add name=vlan-guest-${preset.guestVlanId} vlan-id=${preset.guestVlanId} interface=bridge-trunk
@@ -364,23 +599,23 @@ export function generateProvisionScript(
 /ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="14.kz: Block P2P"
 
 # HotSpot + FreeRADIUS + CoA (запрет mac-cookie по Приказу № 322/НҚ)
-/radius add service=hotspot address=${device.config.vlan.radiusServerIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
-/radius incoming set accept=yes port=${device.config.vlan.coaPort}
-/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${device.portalDomain}"
+/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
+/radius incoming set accept=yes port=${safeCoaPort}
+/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"
 /ip hotspot user profile set [find default=yes] rate-limit="${preset.rateLimitUpMbps}M/${preset.rateLimitDownMbps}M" session-timeout=${preset.sessionTimeoutMin}m idle-timeout=${preset.idleTimeoutMin}m shared-users=1
 
-# Walled Garden (портал + 14.kz${preset.egovOptionEnabled ? ' + eGov.kz' : ''})
-/ip hotspot walled-garden add dst-host="${device.portalDomain}" action=allow comment="14.kz: Captive Portal"
+# Walled Garden (портал + 14.kz + ${accessMode})
+/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="14.kz: Captive Portal"
 /ip hotspot walled-garden add dst-host="14.kz" action=allow comment="14.kz: Platform"
-${preset.egovOptionEnabled ? '/ip hotspot walled-garden add dst-host="*.egov.kz" action=allow comment="14.kz: eGov Mobile QR"\n' : ''}/log info "14.kz Auto-Provisioning (${scenario}) applied on ${safeName} (${guestSubnet})"
+${extraWgLines ? `${extraWgLines}\n` : ''}/log info "14.kz Auto-Provisioning (${scenario}/${accessMode}) applied on ${safeName} (${guestSubnet})"
 `;
 
   const oneLiner = [
     `/system identity set name="${safeName}"`,
-    `/ip service set www-ssl disabled=no port=${device.port}`,
-    `/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${device.portalDomain}"`,
+    `/ip service set www-ssl disabled=no port=${safePort}`,
+    `/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"`,
     `/ip hotspot user profile set [find default=yes] rate-limit="${preset.rateLimitUpMbps}M/${preset.rateLimitDownMbps}M" session-timeout=${preset.sessionTimeoutMin}m idle-timeout=${preset.idleTimeoutMin}m shared-users=1`,
-    `/ip hotspot walled-garden add dst-host="${device.portalDomain}" action=allow comment="14.kz: Portal"`,
+    `/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="14.kz: Portal"`,
     `/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} out-interface=vlan-mgmt-${mgmtVlanId} action=drop comment="14.kz: Isolate Guest"`,
     `/log info "14.kz ${scenario} preset applied"`,
   ].join('; ');
@@ -398,7 +633,9 @@ ${preset.egovOptionEnabled ? '/ip hotspot walled-garden add dst-host="*.egov.kz"
       idleTimeoutMin: preset.idleTimeoutMin,
       guestVlanId: preset.guestVlanId,
       l2ClientIsolation: preset.l2ClientIsolation,
+      accessMode,
     },
   };
 }
+
 

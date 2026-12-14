@@ -8,6 +8,7 @@ import type {
   ConfigSnapshot,
   MikroTikDevice,
   OpenRouterSettings,
+  PaymentGatewayConfig,
   PublicTenant,
   SaaSPlan,
   SmsLedger,
@@ -17,8 +18,9 @@ import type {
   UserAccount,
 } from '../src/types.js';
 import { hashPassword } from './auth.js';
-import { generateRouterOsBootstrapScript } from './mikrotik.js';
+import { generateRouterOsBootstrapScript, getEquipmentSmartHints } from './mikrotik.js';
 import { DEFAULT_OPENROUTER_SYSTEM_PROMPT } from './openrouter.js';
+import { createDefaultPaymentGateways } from './payments.js';
 
 export interface AppDatabase {
   plans: SaaSPlan[];
@@ -29,6 +31,7 @@ export interface AppDatabase {
   auditLogs: AuditLogEntry[];
   snapshots: ConfigSnapshot[];
   transactions: BillingTransaction[];
+  paymentGateways: PaymentGatewayConfig;
 }
 
 const DEFAULT_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -123,6 +126,17 @@ export function createStarterDeviceForTenant(tenant: Tenant): MikroTikDevice {
         uptime: '0d 01h',
       },
     ],
+    equipment: [
+      {
+        id: `eq-${shortId}-1`,
+        vendor: 'ubiquiti',
+        name: 'UniFi U6 Lite · Зал',
+        role: 'ap',
+        ipAddress: '10.10.0.21',
+        vlanId: 100,
+        hints: getEquipmentSmartHints('ubiquiti', 'ap', 100, 10),
+      },
+    ],
     config: {
       hotspot: {
         rateLimitDownMbps: 10,
@@ -131,6 +145,7 @@ export function createStarterDeviceForTenant(tenant: Tenant): MikroTikDevice {
         idleTimeoutMin: 15,
         sharedUsers: 1,
         autoLoginDisabled: true,
+        accessMode: 'free_sms',
       },
       vlan: {
         guestVlanId: 100,
@@ -391,6 +406,26 @@ function createSeedDatabase(): AppDatabase {
       { id: 'AP-05', name: 'Опора №16 · Причал', zone: 'Зона 5 · Пирс', switchName: 'PoE-SW-3 (Участок В)', status: 'online', clients: 22, loadPercent: 37, poeWatts: 9.7, uptime: '19d 04h' },
       { id: 'AP-06', name: 'Опора №20 · Южный вход', zone: 'Зона 6 · Парковка', switchName: 'PoE-SW-3 (Участок В)', status: 'offline', clients: 0, loadPercent: 0, poeWatts: 0, uptime: '0m' },
     ],
+    equipment: [
+      {
+        id: 'eq-nab-1',
+        vendor: 'ubiquiti',
+        name: 'UniFi U6 Mesh Outdoor · Опоры 1–20',
+        role: 'ap',
+        ipAddress: '10.10.0.101',
+        vlanId: 100,
+        hints: getEquipmentSmartHints('ubiquiti', 'ap', 100, 10),
+      },
+      {
+        id: 'eq-nab-2',
+        vendor: 'poe_switch',
+        name: 'PoE-SW-1 · Уличный шкаф А',
+        role: 'switch',
+        ipAddress: '10.10.0.11',
+        vlanId: 10,
+        hints: getEquipmentSmartHints('poe_switch', 'switch', 100, 10),
+      },
+    ],
     config: {
       hotspot: {
         rateLimitDownMbps: 15,
@@ -399,6 +434,8 @@ function createSeedDatabase(): AppDatabase {
         idleTimeoutMin: 20,
         sharedUsers: 1,
         autoLoginDisabled: true,
+        accessMode: 'free_egov_osms',
+        osmsWalledGardenEnabled: true,
       },
       vlan: {
         guestVlanId: 100,
@@ -485,6 +522,26 @@ function createSeedDatabase(): AppDatabase {
       { id: 'AP-103', name: '2 этаж · Кинотеатр', zone: 'Кино 2F', switchName: 'PoE-SW-2F', status: 'online', clients: 62, loadPercent: 61, poeWatts: 11.5, uptime: '91d 06h' },
       { id: 'AP-104', name: 'Паркинг · Вход Б', zone: 'Паркинг', switchName: 'PoE-SW-1F', status: 'online', clients: 36, loadPercent: 34, poeWatts: 9.8, uptime: '45d 12h' },
     ],
+    equipment: [
+      {
+        id: 'eq-bm-1',
+        vendor: 'tplink_omada',
+        name: 'TP-Link Omada EAP650 · Атриум и Фудкорт',
+        role: 'ap',
+        ipAddress: '10.20.0.50',
+        vlanId: 200,
+        hints: getEquipmentSmartHints('tplink_omada', 'ap', 200, 20),
+      },
+      {
+        id: 'eq-bm-2',
+        vendor: 'cctv_pos',
+        name: 'Кассы фудкорта и видеонаблюдение NVR',
+        role: 'cctv_pos',
+        ipAddress: '10.20.0.210',
+        vlanId: 20,
+        hints: getEquipmentSmartHints('cctv_pos', 'cctv_pos', 200, 20),
+      },
+    ],
     config: {
       hotspot: {
         rateLimitDownMbps: 12,
@@ -493,6 +550,10 @@ function createSeedDatabase(): AppDatabase {
         idleTimeoutMin: 15,
         sharedUsers: 1,
         autoLoginDisabled: true,
+        accessMode: 'hybrid_freemium',
+        freePromoMinutes: 30,
+        paidTariffKzt: 500,
+        paidDurationHours: 24,
       },
       vlan: {
         guestVlanId: 200,
@@ -569,6 +630,17 @@ function createSeedDatabase(): AppDatabase {
       { id: 'AP-AST-1', name: 'Лобби · Главный вход', zone: 'Лобби 1F', switchName: 'PoE-AST-1', status: 'online', clients: 51, loadPercent: 64, poeWatts: 11.4, uptime: '31d 14h' },
       { id: 'AP-AST-2', name: 'Кофейня и Коворкинг', zone: 'Коворкинг 2F', switchName: 'PoE-AST-1', status: 'online', clients: 41, loadPercent: 52, poeWatts: 10.6, uptime: '31d 14h' },
     ],
+    equipment: [
+      {
+        id: 'eq-ast-1',
+        vendor: 'ruijie',
+        name: 'Ruijie Reyee RG-RAP2260 · Лобби и Коворкинг',
+        role: 'ap',
+        ipAddress: '10.12.0.35',
+        vlanId: 120,
+        hints: getEquipmentSmartHints('ruijie', 'ap', 120, 12),
+      },
+    ],
     config: {
       hotspot: {
         rateLimitDownMbps: 15,
@@ -577,6 +649,7 @@ function createSeedDatabase(): AppDatabase {
         idleTimeoutMin: 20,
         sharedUsers: 1,
         autoLoginDisabled: true,
+        accessMode: 'free_sms',
       },
       vlan: {
         guestVlanId: 120,
@@ -914,6 +987,7 @@ function createSeedDatabase(): AppDatabase {
     auditLogs,
     snapshots,
     transactions,
+    paymentGateways: createDefaultPaymentGateways(),
   };
 }
 
@@ -950,6 +1024,14 @@ export function loadDatabase(customDataFile?: string): AppDatabase {
       const seed = createSeedDatabase();
       saveDatabase(seed, filePath);
       return seed;
+    }
+    if (!parsed.paymentGateways) {
+      parsed.paymentGateways = createDefaultPaymentGateways();
+    }
+    for (const dev of parsed.devices) {
+      if (!Array.isArray(dev.equipment)) {
+        dev.equipment = [];
+      }
     }
     return parsed;
   } catch {

@@ -8,9 +8,27 @@ export type AccountStatus = 'active' | 'suspended';
 export type UserLanguage = 'ru' | 'en' | 'kk' | 'tr' | 'es';
 export type PlanId = 'trial' | 'starter' | 'business' | 'enterprise';
 export type TransactionType = 'topup' | 'subscription' | 'sms_transfer' | 'admin_adjustment';
-export type PaymentMethod = 'kaspi' | 'card' | 'stripe' | 'invoice' | 'system';
+export type PaymentMethod =
+  | 'freedompay'
+  | 'bcc'
+  | 'kaspi'
+  | 'card'
+  | 'stripe'
+  | 'invoice'
+  | 'system';
 export type TransactionStatus = 'completed' | 'pending';
 export type ProvisionScenario = 'cafe' | 'park' | 'mall' | 'office';
+export type WifiAccessMode = 'free_sms' | 'free_egov_osms' | 'paid_portal' | 'hybrid_freemium';
+export type EquipmentVendor =
+  | 'ubiquiti'
+  | 'tplink_omada'
+  | 'ruijie'
+  | 'keenetic'
+  | 'cisco_aruba'
+  | 'poe_switch'
+  | 'cctv_pos'
+  | 'other';
+export type EquipmentRole = 'ap' | 'switch' | 'cctv_pos' | 'router';
 
 export interface TrafficPoint {
   time: string;
@@ -46,6 +64,16 @@ export interface BlacklistRule {
   enabled: boolean;
 }
 
+export interface NetworkEquipment {
+  id: string;
+  vendor: EquipmentVendor;
+  name: string;
+  role: EquipmentRole;
+  ipAddress?: string;
+  vlanId: number;
+  hints: string[];
+}
+
 export interface HotspotProfileConfig {
   rateLimitDownMbps: number;
   rateLimitUpMbps: number;
@@ -53,6 +81,11 @@ export interface HotspotProfileConfig {
   idleTimeoutMin: number;
   sharedUsers: number;
   autoLoginDisabled: boolean;
+  accessMode?: WifiAccessMode;
+  paidTariffKzt?: number;
+  paidDurationHours?: number;
+  freePromoMinutes?: number;
+  osmsWalledGardenEnabled?: boolean;
 }
 
 export interface VlanSecurityConfig {
@@ -121,6 +154,7 @@ export interface MikroTikDevice {
   lastSync: string;
   trafficHistory: TrafficPoint[];
   accessPoints: AccessPoint[];
+  equipment: NetworkEquipment[];
   config: DeviceConfig;
 }
 
@@ -313,6 +347,78 @@ export interface SuperadminOverview {
   plans: SaaSPlan[];
 }
 
+export interface FreedomPayGatewayConfig {
+  enabled: boolean;
+  merchantId: string;
+  secretKey: string;
+  hasSecretKey?: boolean;
+  testMode: boolean;
+  callbackUrl: string;
+}
+
+export interface BccGatewayConfig {
+  enabled: boolean;
+  merchantId: string;
+  terminalId: string;
+  secretKey: string;
+  hasSecretKey?: boolean;
+  testMode: boolean;
+  callbackUrl: string;
+}
+
+export interface PaymentGatewayConfig {
+  freedompay: FreedomPayGatewayConfig;
+  bcc: BccGatewayConfig;
+}
+
+export interface CheckoutSession {
+  paymentId: string;
+  gateway: PaymentMethod;
+  amountKzt: number;
+  checkoutUrl: string;
+  invoiceNumber: string;
+  signature: string;
+  instructions: string[];
+  status: 'pending' | 'completed';
+  testMode: boolean;
+  createdAt: string;
+}
+
+export interface SecurityStatusSummary {
+  headers: {
+    xContentTypeOptions: string;
+    xFrameOptions: string;
+    referrerPolicy: string;
+    permissionsPolicy: string;
+    xXssProtection: string;
+    contentSecurityPolicy: boolean;
+    xPoweredByDisabled: boolean;
+  };
+  rateLimiting: {
+    enabled: boolean;
+    loginMaxAttempts: number;
+    registerMaxAttempts: number;
+    windowMinutes: number;
+    recentBlockedAuthAttempts: number;
+  };
+  authentication: {
+    passwordHashing: string;
+    tokenSigning: string;
+    minPasswordLength: number;
+  };
+  webhooks: {
+    hmacAlgorithm: string;
+    timingSafeComparison: boolean;
+    idempotentCrediting: boolean;
+  };
+  tenantIsolation: {
+    enforced: boolean;
+    prototypePollutionProtection: boolean;
+    routerOsScriptSanitizer: boolean;
+  };
+  checkedAt: string;
+}
+
 export interface ProvisionScriptResponse {
   scenario: ProvisionScenario;
   deviceId: string;
@@ -326,5 +432,6 @@ export interface ProvisionScriptResponse {
     idleTimeoutMin: number;
     guestVlanId: number;
     l2ClientIsolation: boolean;
+    accessMode?: WifiAccessMode;
   };
 }

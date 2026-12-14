@@ -1312,8 +1312,95 @@ table.data-table tbody tr:hover {
   }
   .form-grid,
   .wizard-scenario-grid,
-  .wizard-stepper {
+  .wizard-stepper,
+  .beginner-guide-steps {
     grid-template-columns: 1fr;
   }
 }
+
+/* Beginner Guided Next-Step Hint Bar */
+.beginner-guide-bar {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.beginner-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.beginner-guide-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.beginner-guide-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.beginner-guide-step:hover {
+  border-color: var(--brand);
+  color: var(--text-primary);
+}
+
+.beginner-guide-step.done {
+  background: var(--success-soft);
+  border-color: #a7f3d0;
+  color: var(--success);
+}
+
+.beginner-guide-step.next {
+  background: var(--warning-soft);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+
+.beginner-guide-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.beginner-guide-step.done .beginner-guide-num {
+  background: transparent;
+  color: var(--success);
+}
+
+.beginner-guide-step.next .beginner-guide-num {
+  background: var(--brand);
+  color: #0f172a;
+}
+
 

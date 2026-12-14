@@ -3,20 +3,26 @@ import {
   ArrowRightLeft,
   Building2,
   Check,
+  CheckCircle2,
   CreditCard,
+  ExternalLink,
   FileText,
   Globe,
+  Landmark,
+  Lock,
   MessageSquare,
   QrCode,
   Receipt,
   ShieldCheck,
   Sparkles,
   Wallet,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import type {
   BillingTransaction,
+  CheckoutSession,
   PaymentMethod,
   PlanId,
   PublicTenant,
@@ -65,9 +71,10 @@ export function BillingView({
   const { t } = useI18n();
 
   const [topupAmount, setTopupAmount] = useState<number>(50000);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('kaspi');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('freedompay');
   const [smsTransferAmount, setSmsTransferAmount] = useState<number>(15000);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [activeCheckout, setActiveCheckout] = useState<CheckoutSession | null>(null);
 
   const activePlan = plans.find((p) => p.id === tenant.planId) ?? plans[0];
   const smsUnitPrice = Math.max(1, smsLedger.pricePerSms || 25);
@@ -78,8 +85,23 @@ export function BillingView({
     id: PaymentMethod;
     label: string;
     sub: string;
+    badge?: string;
     icon: typeof QrCode;
   }> = [
+    {
+      id: 'freedompay',
+      label: t('billing.payFreedomPay'),
+      sub: 'HMAC-SHA256 · РК эквайринг',
+      badge: 'РК №1',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'bcc',
+      label: t('billing.payBcc'),
+      sub: 'ePay БЦК · 3-D Secure',
+      badge: 'БЦК',
+      icon: Landmark,
+    },
     { id: 'kaspi', label: t('billing.payKaspi'), sub: 'Мгновенно · 0%', icon: QrCode },
     { id: 'card', label: t('billing.payCard'), sub: 'Visa / Mastercard', icon: CreditCard },
     { id: 'stripe', label: t('billing.payStripe'), sub: 'Global USD / EUR', icon: Globe },
@@ -93,10 +115,39 @@ export function BillingView({
     }
     setBusyAction('topup');
     try {
-      const res = await api.topupBalance(topupAmount, paymentMethod);
+      const isKazakhGateway = paymentMethod === 'freedompay' || paymentMethod === 'bcc';
+      const res = await api.createCheckout({
+        gateway: paymentMethod,
+        amountKzt: topupAmount,
+        confirmImmediately: !isKazakhGateway,
+      });
       await onRefreshState();
+      if (res.session.status === 'pending') {
+        setActiveCheckout(res.session);
+        notify(`Создан платёжный счёт ${res.session.invoiceNumber}. Подтвердите оплату в окне шлюза.`);
+      } else {
+        notify(
+          `Баланс пополнен на ${formatKzt(res.transaction.amountKzt)} (Счёт ${res.transaction.invoiceNumber})`,
+        );
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('common.error'), true);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmCheckout = async () => {
+    if (!activeCheckout) return;
+    setBusyAction('confirm-checkout');
+    try {
+      const res = await api.confirmCheckout(activeCheckout.paymentId);
+      await onRefreshState();
+      setActiveCheckout(null);
       notify(
-        `Баланс пополнен на ${formatKzt(res.transaction.amountKzt)} (Счёт ${res.transaction.invoiceNumber})`,
+        res.alreadyCompleted
+          ? `Платёж ${res.transaction.invoiceNumber} уже подтверждён.`
+          : `Оплата подтверждена! Зачислено ${formatKzt(res.transaction.amountKzt)} (Счёт ${res.transaction.invoiceNumber})`,
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : t('common.error'), true);
@@ -281,15 +332,26 @@ export function BillingView({
                         flexShrink: 0,
                       }}
                     />
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div
                         style={{
                           fontSize: 12.5,
                           fontWeight: 600,
                           color: 'var(--text-primary)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
                         }}
                       >
-                        {opt.label}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {opt.label}
+                        </span>
+                        {opt.badge && (
+                          <span className="badge badge-warning" style={{ fontSize: 10, padding: '1px 6px' }}>
+                            {opt.badge}
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{opt.sub}</div>
                     </div>
@@ -616,6 +678,158 @@ export function BillingView({
           </table>
         </div>
       </section>
+
+      {/* Interactive Freedom Pay / BCC Checkout & Sandbox Confirmation Modal */}
+      {activeCheckout && (
+        <div className="modal-backdrop" onClick={() => setActiveCheckout(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">{t('billing.checkoutTitle')}</h2>
+                <p className="card-desc">
+                  Защищённая платёжная сессия ·{' '}
+                  <strong>
+                    {activeCheckout.gateway === 'freedompay'
+                      ? 'Freedom Pay (РК)'
+                      : activeCheckout.gateway === 'bcc'
+                        ? 'Банк ЦентрКредит (БЦК)'
+                        : activeCheckout.gateway.toUpperCase()}
+                  </strong>
+                  {activeCheckout.testMode && ' · Sandbox'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setActiveCheckout(null)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: 10,
+                  padding: '12px 14px',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-md)',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    Номер счёта
+                  </div>
+                  <div className="mono" style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>
+                    {activeCheckout.invoiceNumber}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    Сумма к оплате
+                  </div>
+                  <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--brand-ink)', marginTop: 2 }}>
+                    {formatKzt(activeCheckout.amountKzt)}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                    ID платежа
+                  </div>
+                  <div className="mono" style={{ fontSize: 12, marginTop: 3 }}>
+                    {activeCheckout.paymentId}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: '10px 12px',
+                  background: 'var(--info-soft)',
+                  border: '1px solid #bae6fd',
+                  borderRadius: 'var(--radius-sm)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--info)' }}>
+                  <Lock size={13} />
+                  Подпись сессии HMAC-SHA256 (X-Signature)
+                </div>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: 11,
+                    wordBreak: 'break-all',
+                    color: 'var(--text-primary)',
+                    background: 'rgba(255,255,255,0.75)',
+                    padding: '6px 8px',
+                    borderRadius: 4,
+                  }}
+                >
+                  {activeCheckout.signature}
+                </div>
+                <a
+                  href={activeCheckout.checkoutUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 12,
+                    color: 'var(--info)',
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <ExternalLink size={12} />
+                  {activeCheckout.checkoutUrl}
+                </a>
+              </div>
+
+              {activeCheckout.instructions.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Инструкция оплаты:
+                  </div>
+                  <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {activeCheckout.instructions.map((stepText, idx) => (
+                      <li key={idx}>{stepText}</li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setActiveCheckout(null)}
+                >
+                  {t('common.close')}
+                </button>
+                <button
+                  id="btn-confirm-checkout"
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busyAction === 'confirm-checkout'}
+                  onClick={() => void handleConfirmCheckout()}
+                >
+                  <CheckCircle2 size={15} />
+                  {busyAction === 'confirm-checkout'
+                    ? t('common.loading')
+                    : t('billing.confirmPayment')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

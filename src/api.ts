@@ -4,10 +4,15 @@ import type {
   AlertSettings,
   AuditLogEntry,
   BillingTransaction,
+  CheckoutSession,
   ConfigSnapshot,
   DeviceConfig,
+  EquipmentRole,
+  EquipmentVendor,
   MikroTikDevice,
+  NetworkEquipment,
   OpenRouterSettings,
+  PaymentGatewayConfig,
   PaymentMethod,
   PlanId,
   ProvisionScenario,
@@ -15,11 +20,13 @@ import type {
   PublicTenant,
   PublicUser,
   SaaSPlan,
+  SecurityStatusSummary,
   SmsLedger,
   SuperadminOverview,
   TenantSummary,
   UserLanguage,
   UserRole,
+  WifiAccessMode,
 } from './types';
 
 export const TOKEN_STORAGE_KEY = 'wifimik_token';
@@ -92,6 +99,7 @@ export interface AppStateResponse {
   transactions: BillingTransaction[];
   openrouter: OpenRouterSettings;
   popularModels: Array<{ id: string; name: string; tag: string }>;
+  paymentGateways?: PaymentGatewayConfig;
   tenants?: TenantSummary[];
 }
 
@@ -240,6 +248,30 @@ export const api = {
       body: JSON.stringify({ amountKzt, paymentMethod }),
     }),
 
+  createCheckout: (payload: {
+    gateway: PaymentMethod;
+    amountKzt: number;
+    confirmImmediately?: boolean;
+  }) =>
+    apiJson<{
+      session: CheckoutSession;
+      transaction: BillingTransaction;
+      tenant: PublicTenant;
+    }>('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  confirmCheckout: (paymentId: string) =>
+    apiJson<{
+      ok: boolean;
+      alreadyCompleted: boolean;
+      transaction: BillingTransaction;
+      tenant: PublicTenant;
+    }>(`/api/billing/checkout/${encodeURIComponent(paymentId)}/confirm`, {
+      method: 'POST',
+    }),
+
   subscribePlan: (planId: PlanId) =>
     apiJson<{ tenant: PublicTenant; plan: SaaSPlan; transaction: BillingTransaction }>(
       '/api/billing/subscribe',
@@ -325,14 +357,57 @@ export const api = {
     deviceId: string,
     scenario: ProvisionScenario,
     applyToDevice = false,
+    accessMode?: WifiAccessMode,
   ) =>
     apiJson<ProvisionScriptResponse>(
       `/api/devices/${encodeURIComponent(deviceId)}/provision-script`,
       {
         method: 'POST',
-        body: JSON.stringify({ scenario, applyToDevice }),
+        body: JSON.stringify({ scenario, applyToDevice, accessMode }),
       },
     ),
+
+  // Non-MikroTik Equipment Smart Advisor
+  addEquipment: (
+    deviceId: string,
+    payload: {
+      vendor: EquipmentVendor;
+      name: string;
+      role?: EquipmentRole;
+      ipAddress?: string;
+      vlanId?: number;
+    },
+  ) =>
+    apiJson<{ equipment: NetworkEquipment; device: MikroTikDevice }>(
+      `/api/devices/${encodeURIComponent(deviceId)}/equipment`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteEquipment: (deviceId: string, eqId: string) =>
+    apiJson<{ ok: boolean; device: MikroTikDevice }>(
+      `/api/devices/${encodeURIComponent(deviceId)}/equipment/${encodeURIComponent(eqId)}`,
+      { method: 'DELETE' },
+    ),
+
+  previewEquipmentHints: (payload: {
+    vendor: EquipmentVendor;
+    role?: EquipmentRole;
+    guestVlanId?: number;
+    mgmtVlanId?: number;
+  }) =>
+    apiJson<{
+      vendor: EquipmentVendor;
+      role: EquipmentRole;
+      guestVlanId: number;
+      mgmtVlanId: number;
+      hints: string[];
+    }>('/api/equipment/hints', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // Sessions & SMS
   disconnectSession: (sessionId: string) =>
@@ -450,4 +525,18 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  getPaymentGateways: () =>
+    apiJson<{ paymentGateways: PaymentGatewayConfig }>('/api/superadmin/payment-gateways'),
+
+  savePaymentGateways: (payload: {
+    freedompay?: Partial<PaymentGatewayConfig['freedompay']> & { clearSecretKey?: boolean };
+    bcc?: Partial<PaymentGatewayConfig['bcc']> & { clearSecretKey?: boolean };
+  }) =>
+    apiJson<{ paymentGateways: PaymentGatewayConfig }>('/api/superadmin/payment-gateways', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  getSecurityStatus: () => apiJson<SecurityStatusSummary>('/api/security/status'),
 };
