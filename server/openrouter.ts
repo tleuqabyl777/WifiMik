@@ -1,6 +1,6 @@
 import type { MikroTikDevice, OpenRouterSettings, SmsLedger } from '../src/types.js';
 
-export const DEFAULT_OPENROUTER_SYSTEM_PROMPT = `Ты — старший сетевой ИИ-инженер ИП «14.kz» (г. Павлодар, Казахстан), эксперт по MikroTik RouterOS v7 (аппаратные роутеры и MikroTik CHR на серверах с несколькими NIC), FreeRADIUS + CoA, Captive Portal, VLAN/L2 Client Isolation, QoS и требованиям законодательства Республики Казахстан (Приказ № 322/НҚ от 17.06.2026 о публичном Wi-Fi).
+export const DEFAULT_OPENROUTER_SYSTEM_PROMPT = `Ты — старший сетевой ИИ-инженер utel.cc (г. Павлодар, Казахстан), эксперт по MikroTik RouterOS v7 (аппаратные роутеры и MikroTik CHR на серверах с несколькими NIC), FreeRADIUS + CoA, Captive Portal, VLAN/L2 Client Isolation, QoS и требованиям законодательства Республики Казахстан (Приказ № 322/НҚ от 17.06.2026 о публичном Wi-Fi).
 
 Ключевые правила работы:
 1. Всегда проверяй соответствие Приказу № 322/НҚ РК:
@@ -68,9 +68,9 @@ export async function callOpenRouter(params: {
 
   if (!apiKey) {
     return {
-      content: `Ключ **OpenRouter API** ещё не задан. Нажмите **«Настройки OpenRouter»** справа, вставьте ваш ключ (\`sk-or-v1-...\`) и выберите модель (например, \`anthropic/claude-3.5-sonnet\` или \`openai/gpt-4o\`).\n\nПока ключ не введён, я могу показать пример того, как ИИ-инженер анализирует выбранное устройство **${device?.name ?? 'MikroTik'}**:\n- Соответствие Приказу № 322/НҚ: ${device?.config.hotspot.autoLoginDisabled ? 'Автовход отключён ✅' : 'Требуется отключить mac-cookie ⚠️'}\n- L2 Client Isolation: ${device?.config.vlan.l2ClientIsolation ? 'Включена ✅' : 'Отключена ⚠️'}\n- Рекомендуемый блок защиты RouterOS v7:\n\`\`\`routeros\n/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https\n/ip hotspot user profile set [find default=yes] rate-limit="${device?.config.hotspot.rateLimitUpMbps ?? 10}M/${device?.config.hotspot.rateLimitDownMbps ?? 15}M" session-timeout=${device?.config.hotspot.sessionTimeoutMin ?? 120}m\n/ip firewall filter add chain=forward in-interface=vlan-guest-${device?.config.vlan.guestVlanId ?? 100} out-interface=vlan-mgmt-${device?.config.vlan.mgmtVlanId ?? 10} action=drop comment="14.kz: Isolate Guest"\n\`\`\``,
+      content: `Ключ **OpenRouter API** ещё не задан. Нажмите **«Настройки OpenRouter»** справа, вставьте ваш ключ (\`sk-or-v1-...\`) и выберите модель (например, \`anthropic/claude-3.5-sonnet\` или \`openai/gpt-4o\`).\n\nПока ключ не введён, я могу показать пример того, как ИИ-инженер анализирует выбранное устройство **${device?.name ?? 'MikroTik'}**:\n- Соответствие Приказу № 322/НҚ: ${device?.config.hotspot.autoLoginDisabled ? 'Автовход отключён ✅' : 'Требуется отключить mac-cookie ⚠️'}\n- L2 Client Isolation: ${device?.config.vlan.l2ClientIsolation ? 'Включена ✅' : 'Отключена ⚠️'}\n- Рекомендуемый блок защиты RouterOS v7:\n\`\`\`routeros\n/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https\n/ip hotspot user profile set [find default=yes] rate-limit="${device?.config.hotspot.rateLimitUpMbps ?? 10}M/${device?.config.hotspot.rateLimitDownMbps ?? 15}M" session-timeout=${device?.config.hotspot.sessionTimeoutMin ?? 120}m\n/ip firewall filter add chain=forward in-interface=vlan-guest-${device?.config.vlan.guestVlanId ?? 100} out-interface=vlan-mgmt-${device?.config.vlan.mgmtVlanId ?? 10} action=drop comment="utel.cc: Isolate Guest"\n\`\`\``,
       model: 'local-preview (введите ключ OpenRouter)',
-      extractedScript: `/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https\n/ip hotspot user profile set [find default=yes] rate-limit="${device?.config.hotspot.rateLimitUpMbps ?? 10}M/${device?.config.hotspot.rateLimitDownMbps ?? 15}M" session-timeout=${device?.config.hotspot.sessionTimeoutMin ?? 120}m\n/ip firewall filter add chain=forward in-interface=vlan-guest-${device?.config.vlan.guestVlanId ?? 100} out-interface=vlan-mgmt-${device?.config.vlan.mgmtVlanId ?? 10} action=drop comment="14.kz: Isolate Guest"`,
+      extractedScript: `/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https\n/ip hotspot user profile set [find default=yes] rate-limit="${device?.config.hotspot.rateLimitUpMbps ?? 10}M/${device?.config.hotspot.rateLimitDownMbps ?? 15}M" session-timeout=${device?.config.hotspot.sessionTimeoutMin ?? 120}m\n/ip firewall filter add chain=forward in-interface=vlan-guest-${device?.config.vlan.guestVlanId ?? 100} out-interface=vlan-mgmt-${device?.config.vlan.mgmtVlanId ?? 10} action=drop comment="utel.cc: Isolate Guest"`,
       usedDemoFallback: true,
     };
   }
@@ -89,8 +89,8 @@ export async function callOpenRouter(params: {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://14.kz',
-      'X-Title': '14.kz MikroTik Public Wi-Fi Control Panel',
+      'HTTP-Referer': 'https://utel.cc',
+      'X-Title': 'utel.cc MikroTik Public Wi-Fi Control Panel',
     },
     body: JSON.stringify({
       model: settings.model,

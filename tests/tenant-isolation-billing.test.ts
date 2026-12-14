@@ -9,8 +9,8 @@ describe('Multi-Tenant Isolation & SaaS Billing', () => {
 
   before(async () => {
     srv = await startTestServer('wifimik-isolation-billing-');
-    const c1 = await srv.login('client@14.kz', 'Client14kz!');
-    const c2 = await srv.login('astana@wifi.kz', 'Client14kz!');
+    const c1 = await srv.login('client@utel.cc', 'ClientUtel!');
+    const c2 = await srv.login('astana@wifi.kz', 'ClientUtel!');
     client1Token = c1.token;
     client2Token = c2.token;
   });
@@ -25,12 +25,12 @@ describe('Multi-Tenant Isolation & SaaS Billing', () => {
       tenantId: 'tenant-astana-plaza', // Regular client must NOT be able to impersonate
     });
     assert.equal(state1.status, 200);
-    assert.equal(state1.body.tenant.id, 'tenant-14kz-demo');
+    assert.equal(state1.body.tenant.id, 'tenant-utel-demo');
     assert.ok(state1.body.devices.length >= 2);
-    assert.ok(state1.body.devices.every((d: any) => d.tenantId === 'tenant-14kz-demo'));
+    assert.ok(state1.body.devices.every((d: any) => d.tenantId === 'tenant-utel-demo'));
     assert.ok(!state1.body.devices.some((d: any) => d.id === 'dev-astana-plaza-rb5009'));
-    assert.ok(state1.body.auditLogs.every((a: any) => a.tenantId === 'tenant-14kz-demo'));
-    assert.ok(state1.body.activeSessions.every((s: any) => s.tenantId === 'tenant-14kz-demo'));
+    assert.ok(state1.body.auditLogs.every((a: any) => a.tenantId === 'tenant-utel-demo'));
+    assert.ok(state1.body.activeSessions.every((s: any) => s.tenantId === 'tenant-utel-demo'));
   });
 
   it('Client 1 cannot sync, update config, delete, or snapshot Client 2 devices (403)', async () => {

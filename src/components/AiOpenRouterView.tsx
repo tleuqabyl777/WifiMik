@@ -42,7 +42,7 @@ export function AiOpenRouterView({
     {
       id: 'welcome',
       role: 'assistant',
-      content: `Здравствуйте! Я ИИ-инженер ИП «14.kz», работающий через OpenRouter. Я автоматически вижу телеметрию и конфиг выбранного MikroTik (${device?.name ?? 'не выбран'}), знаю требования Приказа № 322/НҚ РК и архитектуру вашего КП.\n\nВведите API-ключ OpenRouter в панели справа (или протестируйте превью прямо сейчас) и выберите задачу ниже.`,
+      content: `Здравствуйте! Я ИИ-инженер utel.cc, работающий через OpenRouter. Я автоматически вижу телеметрию и конфиг выбранного MikroTik (${device?.name ?? 'не выбран'}), знаю требования Приказа № 322/НҚ РК и архитектуру вашего КП.\n\nВведите API-ключ OpenRouter в панели справа (или протестируйте превью прямо сейчас) и выберите задачу ниже.`,
       timestamp: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
       model: settings.hasApiKey ? settings.model : 'OpenRouter (ожидание ключа)',
     },

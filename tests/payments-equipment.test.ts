@@ -8,7 +8,7 @@ const DEFAULT_GATEWAYS = createDefaultPaymentGateways();
 test('Payments: Freedom Pay checkout creates pending session and signed HMAC webhook credits balance', async () => {
   const srv = await startTestServer('wifimik-pay-fp-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const startBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -47,7 +47,7 @@ test('Payments: Freedom Pay checkout creates pending session and signed HMAC web
 test('Payments: БЦК (BCC) checkout creates pending session with terminalId and signed webhook credits balance', async () => {
   const srv = await startTestServer('wifimik-pay-bcc-');
   try {
-    const client = await srv.login('astana@wifi.kz', 'Client14kz!');
+    const client = await srv.login('astana@wifi.kz', 'ClientUtel!');
     const startBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -81,7 +81,7 @@ test('Payments: БЦК (BCC) checkout creates pending session with terminalId an
 test('Payments: Interactive sandbox confirm is idempotent and does not double-credit', async () => {
   const srv = await startTestServer('wifimik-pay-confirm-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const startBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -115,8 +115,8 @@ test('Payments: Interactive sandbox confirm is idempotent and does not double-cr
 test('Payments: confirmImmediately works in testMode and is blocked when testMode is disabled', async () => {
   const srv = await startTestServer('wifimik-pay-testmode-');
   try {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const startBalance = client.tenant.balanceKzt;
 
     // In testMode: confirmImmediately completes immediately
@@ -160,8 +160,8 @@ test('Payments: confirmImmediately works in testMode and is blocked when testMod
 test('Payments: Superadmin can update/disable payment gateways and rotate HMAC webhook secret', async () => {
   const srv = await startTestServer('wifimik-pay-superadmin-');
   try {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const newSecret = 'fp_rotated_secret_2026_xyz999';
     const putRes = await srv.request('/api/superadmin/payment-gateways', {
@@ -220,7 +220,7 @@ test('Payments: Superadmin can update/disable payment gateways and rotate HMAC w
 test('Security Status: Superadmin GET /api/security/status returns complete posture summary', async () => {
   const srv = await startTestServer('wifimik-sec-posture-');
   try {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
     const res = await srv.request('/api/security/status', { token: admin.token });
     assert.equal(res.status, 200);
     assert.equal(res.body.headers.xContentTypeOptions, 'nosniff');
@@ -239,7 +239,7 @@ test('Security Status: Superadmin GET /api/security/status returns complete post
 test('Equipment Smart Advisor: POST /api/equipment/hints returns tailored VLAN hints for every vendor', async () => {
   const srv = await startTestServer('wifimik-eq-hints-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const vendors = [
       { vendor: 'ubiquiti', role: 'ap', expectMatch: /UniFi/i },
       { vendor: 'tplink_omada', role: 'ap', expectMatch: /Omada/i },
@@ -273,7 +273,7 @@ test('Equipment Smart Advisor: POST /api/equipment/hints returns tailored VLAN h
 test('Equipment CRUD: Tenant can add and delete non-MikroTik equipment with auto-generated smart hints', async () => {
   const srv = await startTestServer('wifimik-eq-crud-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const addRes = await srv.request('/api/devices/dev-naberezhnaya-chr/equipment', {
       method: 'POST',
@@ -320,7 +320,7 @@ test('Equipment CRUD: Tenant can add and delete non-MikroTik equipment with auto
 test('Wi-Fi Access Mode: free_egov_osms adds *.egov.kz, fms.kz, and *.fms.kz (ОСМС) to Walled Garden', async () => {
   const srv = await startTestServer('wifimik-mode-osms-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const res = await srv.request('/api/devices/dev-naberezhnaya-chr/provision-script', {
       method: 'POST',
       token: client.token,
@@ -341,7 +341,7 @@ test('Wi-Fi Access Mode: free_egov_osms adds *.egov.kz, fms.kz, and *.fms.kz (О
 test('Wi-Fi Access Mode: paid_portal adds Freedom Pay & БЦК Walled Garden hosts and tariff comment', async () => {
   const srv = await startTestServer('wifimik-mode-paid-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     // Configure paid_portal via PUT /config
     const cfgRes = await srv.request('/api/devices/dev-batyrmall-hw/config', {
@@ -373,7 +373,7 @@ test('Wi-Fi Access Mode: paid_portal adds Freedom Pay & БЦК Walled Garden hos
 test('Wi-Fi Access Mode: hybrid_freemium includes promo minutes, paid tariff, and payment gateway Walled Garden', async () => {
   const srv = await startTestServer('wifimik-mode-hybrid-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const res = await srv.request('/api/devices/dev-batyrmall-hw/provision-script', {
       method: 'POST',
       token: client.token,
@@ -394,7 +394,7 @@ test('Wi-Fi Access Mode: hybrid_freemium includes promo minutes, paid tariff, an
 test('Wi-Fi Access Mode: free_sms generates Decree 322/NK compliant script without mac-cookie or payment gateways', async () => {
   const srv = await startTestServer('wifimik-mode-freesms-');
   try {
-    const client = await srv.login('astana@wifi.kz', 'Client14kz!');
+    const client = await srv.login('astana@wifi.kz', 'ClientUtel!');
     const res = await srv.request('/api/devices/dev-astana-plaza-rb5009/provision-script', {
       method: 'POST',
       token: client.token,
@@ -422,7 +422,7 @@ test('Wi-Fi Access Mode: free_sms generates Decree 322/NK compliant script witho
 test('Payments: Webhook with status=failed or cancelled leaves transaction pending without crediting balance', async () => {
   const srv = await startTestServer('wifimik-pay-failed-wh-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const startBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {

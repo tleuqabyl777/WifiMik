@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { PublicUser, Tenant, UserAccount, UserRole } from '../src/types.js';
 
-const TOKEN_SECRET = process.env.WIFIMIK_JWT_SECRET || 'wifimik-14kz-saas-jwt-secret-2026-v1';
+const TOKEN_SECRET = process.env.WIFIMIK_JWT_SECRET || 'wifimik-utel-saas-jwt-secret-2026-v1';
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 export interface AuthTokenPayload {
@@ -141,7 +141,7 @@ export function createAuthMiddleware(getStore: () => AuthStoreAccessor) {
         return;
       }
       if (tenant.status !== 'active') {
-        res.status(403).json({ error: 'Организация приостановлена. Обратитесь в поддержку 14.kz.' });
+        res.status(403).json({ error: 'Организация приостановлена. Обратитесь в поддержку utel.cc.' });
         return;
       }
     }

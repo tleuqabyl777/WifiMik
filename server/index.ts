@@ -190,7 +190,7 @@ export function createApp(customDataFile?: string): Express {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      service: '14.kz MikroTik SaaS Control Panel API',
+      service: 'utel.cc MikroTik SaaS Control Panel API',
       timestamp: new Date().toISOString(),
     });
   });
@@ -209,7 +209,7 @@ export function createApp(customDataFile?: string): Express {
     const orgName = String(body.orgName || body.organization || '').trim() || `${name} Wi-Fi`;
     const domain =
       String(body.domain || '').trim().toLowerCase() ||
-      `${email.split('@')[0]?.replace(/[^a-z0-9-]/g, '') || 'wifi'}.14.kz`;
+      `${email.split('@')[0]?.replace(/[^a-z0-9-]/g, '') || 'wifi'}.utel.cc`;
     const language: UserLanguage = VALID_LANGUAGES.includes(body.language) ? body.language : 'ru';
 
     if (!isValidEmail(email)) {
@@ -309,7 +309,7 @@ export function createApp(customDataFile?: string): Express {
     if (user.tenantId) {
       tenant = db.tenants.find((t) => t.id === user.tenantId);
       if (!tenant || tenant.status !== 'active') {
-        res.status(403).json({ error: 'Организация приостановлена. Обратитесь в поддержку 14.kz.' });
+        res.status(403).json({ error: 'Организация приостановлена. Обратитесь в поддержку utel.cc.' });
         return;
       }
     } else if (user.role === 'superadmin') {
@@ -545,8 +545,8 @@ export function createApp(customDataFile?: string): Express {
           },
           {
             id: `wg-${Date.now()}-2`,
-            dstHost: '14.kz',
-            comment: 'Сервисы ИП 14.kz',
+            dstHost: 'utel.cc',
+            comment: 'Сервисы utel.cc',
             enabled: true,
           },
         ],
@@ -1004,7 +1004,7 @@ export function createApp(customDataFile?: string): Express {
       XLSX.utils.book_append_sheet(wb, ws, 'Аудит 322-НК');
       const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename="14kz_audit_322nk.xlsx"');
+      res.setHeader('Content-Disposition', 'attachment; filename="utel_audit_322nk.xlsx"');
       res.send(buf);
       return;
     }
@@ -1028,7 +1028,7 @@ export function createApp(customDataFile?: string): Express {
       ),
     ];
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="14kz_audit_322nk.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="utel_audit_322nk.csv"');
     res.send('\uFEFF' + csvLines.join('\n'));
   });
 
@@ -1458,7 +1458,7 @@ export function createApp(customDataFile?: string): Express {
     const channels: string[] = [];
     let simulated = true;
 
-    const text = `[14.kz WifiMik Alert Test] Организация: ${tenant.name} · Баланс: ${tenant.balanceKzt} ₸ · Время: ${timestamp}`;
+    const text = `[utel.cc WifiMik Alert Test] Организация: ${tenant.name} · Баланс: ${tenant.balanceKzt} ₸ · Время: ${timestamp}`;
 
     if ((channel === 'telegram' || channel === 'all') && settings.telegramBotToken && settings.telegramChatId) {
       try {
@@ -1911,6 +1911,6 @@ const isMainModule =
 if (isMainModule) {
   const app = createApp();
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[14.kz WifiMik SaaS API] listening on http://127.0.0.1:${PORT}`);
+    console.log(`[utel.cc WifiMik SaaS API] listening on http://127.0.0.1:${PORT}`);
   });
 }

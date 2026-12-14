@@ -203,7 +203,7 @@ export function MonitoringView({
           <div className="card-header">
             <div>
               <h2 className="card-title">{t('monitoring.complianceTitle')}</h2>
-              <p className="card-desc">Контур безопасности и SLA 14.kz</p>
+              <p className="card-desc">Контур безопасности и SLA utel.cc</p>
             </div>
             <ShieldCheck size={18} color="#059669" />
           </div>

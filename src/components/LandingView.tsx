@@ -68,11 +68,11 @@ const ARCH_VARIANTS: readonly ArchSpec[] = [
   {
     id: 'v3',
     code: 'Вариант 03',
-    title: 'Облако 14.kz (Ваш MikroTik + наш ЦОД)',
-    subtitle: 'Только ваш MikroTik на объекте — биллинг, аудит 322/НҚ и ИИ работают в ЦОД 14.kz.',
-    badge: 'SAAS CLOUD · ЦОД 14.KZ В РК',
+    title: 'Облако utel.cc (Ваш MikroTik + наш ЦОД)',
+    subtitle: 'Только ваш MikroTik на объекте — биллинг, аудит 322/НҚ и ИИ работают в ЦОД utel.cc.',
+    badge: 'SAAS CLOUD · ЦОД UTEL.CC В РК',
     coreLabel: 'Ваш MikroTik',
-    serverLabel: 'ЦОД 14.kz (Павлодар / Астана)',
+    serverLabel: 'ЦОД utel.cc (Павлодар / Астана)',
     bestFor: 'Кафе, рестораны, магазины, сети филиалов',
   },
 ];
@@ -124,11 +124,11 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
          ================================================================ */}
       <header className="lp-header">
         <div className="lp-container lp-header-inner">
-          <a href="#topology" className="lp-brand" aria-label="14.kz WifiMik">
+          <a href="#topology" className="lp-brand" aria-label="utel.cc WifiMik">
             <span className="lp-brand-mark lp-mono">14</span>
             <span className="lp-brand-text">
-              <span className="lp-brand-name">14.kz · WifiMik</span>
-              <span className="lp-brand-sub">ИП «14.kz» · MikroTik SaaS</span>
+              <span className="lp-brand-name">utel.cc · WifiMik</span>
+              <span className="lp-brand-sub">utel.cc · MikroTik SaaS</span>
             </span>
           </a>
 
@@ -263,7 +263,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
           <div className="lp-hero-top">
             <div className="lp-kicker">
               <span className="lp-kicker-bar" />
-              <span>ИП «14.KZ» · ПЛАТФОРМА ПУБЛИЧНОГО WI-FI · ПРИКАЗ № 322/НҚ РК</span>
+              <span>UTEL.CC · ПЛАТФОРМА ПУБЛИЧНОГО WI-FI · ПРИКАЗ № 322/НҚ РК</span>
             </div>
             <h1 className="lp-h1">
               Публичный Wi-Fi на MikroTik по закону РК — прозрачная схема и запуск за 10 минут
@@ -401,7 +401,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                         id="path-walled-ap3"
                         d="M 410 92 L 410 142 L 385 142 L 385 332 L 245 332 L 22 332"
                       />
-                      {/* Audit Log (Sky): Core -> Local Server (v1/v2) OR Cloud 14.kz (v3) */}
+                      {/* Audit Log (Sky): Core -> Local Server (v1/v2) OR Cloud utel.cc (v3) */}
                       <path
                         id="path-audit-local"
                         d="M 225 362 L 225 408 L 320 408"
@@ -416,7 +416,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                     <line x1="10" y1="454" x2="810" y2="454" stroke="#cbd5e1" strokeWidth="1.5" />
 
                     {/* ==========================================
-                        LEFT COLUMN: ISP FIBER & OPTIONAL CLOUD 14.KZ
+                        LEFT COLUMN: ISP FIBER & OPTIONAL CLOUD UTEL.CC
                        ========================================== */}
                     {/* ISP Fiber Entry */}
                     <g>
@@ -465,7 +465,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                       </text>
                     </g>
 
-                    {/* Variant 3: Elevated 14.kz Cloud Data Center */}
+                    {/* Variant 3: Elevated utel.cc Cloud Data Center */}
                     {arch === 'v3' && (
                       <g>
                         <rect
@@ -489,7 +489,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                           fill="#ffffff"
                           fontFamily="JetBrains Mono, monospace"
                         >
-                          ЦОД 14.KZ (РК)
+                          ЦОД UTEL.CC (РК)
                         </text>
                         <text
                           x="82"
@@ -873,7 +873,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                           Локальный сервер не требуется
                         </text>
                         <text x="335" y="416" textAnchor="middle" fontSize="9" fill="#64748b" fontFamily="JetBrains Mono, monospace">
-                          Вся обработка и аудит 322/НҚ идут в ЦОД 14.kz в РК
+                          Вся обработка и аудит 322/НҚ идут в ЦОД utel.cc в РК
                         </text>
                       </g>
                     )}
@@ -1028,7 +1028,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                     onClick={() => setFlowFilter(flowFilter === 'walled' ? 'all' : 'walled')}
                   >
                     <span className="lp-legend-swatch" style={{ background: '#059669' }} />
-                    <span>Walled Garden (eGov · ОСМС fms.kz · 14.kz)</span>
+                    <span>Walled Garden (eGov · ОСМС fms.kz · utel.cc)</span>
                   </button>
                   <button
                     type="button"
@@ -1058,7 +1058,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                     </div>
                     <div>
                       <div className="lp-visitor-title">Симулятор входа посетителя</div>
-                      <div className="lp-visitor-sub">AP-1 · Холл · SSID: Free_WiFi_14kz</div>
+                      <div className="lp-visitor-sub">AP-1 · Холл · SSID: Free_WiFi_utel</div>
                     </div>
                   </div>
 
@@ -1106,7 +1106,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
 
                   <div className="lp-phone-body">
                     <div className="lp-phone-brand">
-                      <span className="lp-phone-ssid">Free_WiFi_14kz</span>
+                      <span className="lp-phone-ssid">Free_WiFi_utel</span>
                       <span className="lp-phone-badge">322/НҚ РК</span>
                     </div>
 
@@ -1288,7 +1288,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                       <div className="lp-phone-wg-links">
                         <span className="lp-phone-wg-chip">eGov.kz</span>
                         <span className="lp-phone-wg-chip">ОСМС · fms.kz</span>
-                        <span className="lp-phone-wg-chip">14.kz</span>
+                        <span className="lp-phone-wg-chip">utel.cc</span>
                       </div>
                     </div>
                   </div>
@@ -1314,7 +1314,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
             </h2>
             <p className="lp-section-desc">
               Вам не нужно тянуть отдельные линии для гостей, терминалов и камер. MikroTik
-              автоматически разделяет сеть по правилам, которые генерирует платформа 14.kz.
+              автоматически разделяет сеть по правилам, которые генерирует платформа utel.cc.
             </p>
           </div>
 
@@ -1360,7 +1360,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                 </li>
                 <li>
                   <Check size={14} color="#059669" style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>Свой сайт компании и 14.kz</span>
+                  <span>Свой сайт компании и utel.cc</span>
                 </li>
               </ul>
             </article>
@@ -1764,7 +1764,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                 </li>
                 <li>
                   <Check size={14} color="#059669" style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>Персональный инженер ИП «14.kz»</span>
+                  <span>Персональный инженер utel.cc</span>
                 </li>
               </ul>
               <button
@@ -1810,7 +1810,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
       </section>
 
       {/* ================================================================
-          Footer — ИП «14.kz»
+          Footer — utel.cc
          ================================================================ */}
       <footer className="lp-footer">
         <div className="lp-container">
@@ -1819,7 +1819,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
               <a href="#topology" className="lp-brand">
                 <span className="lp-brand-mark lp-mono">14</span>
                 <span className="lp-brand-text">
-                  <span className="lp-brand-name">ИП «14.kz» · WifiMik</span>
+                  <span className="lp-brand-name">utel.cc · WifiMik</span>
                   <span className="lp-brand-sub">SaaS-платформа управления MikroTik и Wi-Fi</span>
                 </span>
               </a>
@@ -1848,7 +1848,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
             </div>
 
             <div>
-              <div className="lp-footer-col-title">Контакты ИП «14.kz»</div>
+              <div className="lp-footer-col-title">Контакты utel.cc</div>
               <ul className="lp-footer-list">
                 <li>г. Павлодар, ул. Каирбаева, 90</li>
                 <li>
@@ -1857,8 +1857,8 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
                   </a>
                 </li>
                 <li>
-                  <a href="mailto:info@14.kz" className="lp-mono">
-                    info@14.kz
+                  <a href="mailto:info@utel.cc" className="lp-mono">
+                    info@utel.cc
                   </a>
                 </li>
                 <li style={{ display: 'flex', gap: 12, marginTop: 4 }}>
@@ -1884,7 +1884,7 @@ export function LandingView({ onOpenAuth }: LandingViewProps) {
           </div>
 
           <div className="lp-footer-bottom">
-            <span>© {CURRENT_YEAR} ИП «14.kz». Все права защищены.</span>
+            <span>© {CURRENT_YEAR} utel.cc. Все права защищены.</span>
             <span className="lp-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <ShieldCheck size={13} color="#059669" /> Приказ № 322/НҚ РК

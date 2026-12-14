@@ -36,13 +36,13 @@ test('Security: Brute-force rate limiting blocks /api/auth/login after 20 attemp
   const srv = await startTestServer('wifimik-sec-ratelimit-');
   try {
     // Log in as superadmin first (attempt 1 of 20) to check security status later
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
 
     // Exhaust remaining 19 attempts with bad credentials
     for (let i = 0; i < 19; i++) {
       const attempt = await srv.request('/api/auth/login', {
         method: 'POST',
-        body: { email: 'client@14.kz', password: `WrongPass-${i}` },
+        body: { email: 'client@utel.cc', password: `WrongPass-${i}` },
       });
       assert.equal(attempt.status, 401, `Attempt ${i + 2} should return 401`);
     }
@@ -50,7 +50,7 @@ test('Security: Brute-force rate limiting blocks /api/auth/login after 20 attemp
     // 21st attempt within the window MUST be rate-limited with 429 + Retry-After
     const blocked = await srv.request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'client@14.kz', password: 'WrongPass-blocked' },
+      body: { email: 'client@utel.cc', password: 'WrongPass-blocked' },
     });
     assert.equal(blocked.status, 429);
     assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
@@ -105,7 +105,7 @@ test('Security: Registration validates email/password and ignores role escalatio
 test('Security: PATCH /api/auth/me cannot escalate role, tenantId, or status', async () => {
   const srv = await startTestServer('wifimik-sec-me-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const patchRes = await srv.request('/api/auth/me', {
       method: 'PATCH',
       token: client.token,
@@ -119,7 +119,7 @@ test('Security: PATCH /api/auth/me cannot escalate role, tenantId, or status', a
     assert.equal(patchRes.status, 200);
     assert.equal(patchRes.body.user.name, 'Updated Name');
     assert.equal(patchRes.body.user.role, 'tenant_admin');
-    assert.equal(patchRes.body.user.tenantId, 'tenant-14kz-demo');
+    assert.equal(patchRes.body.user.tenantId, 'tenant-utel-demo');
     assert.equal(patchRes.body.user.status, 'active');
   } finally {
     await srv.close();
@@ -129,7 +129,7 @@ test('Security: PATCH /api/auth/me cannot escalate role, tenantId, or status', a
 test('Security: Regular tenant user is blocked (403) from all /api/superadmin/* and /api/security/status endpoints', async () => {
   const srv = await startTestServer('wifimik-sec-privesc-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const checks: Array<{ method: string; path: string; body?: unknown }> = [
       { method: 'GET', path: '/api/superadmin/overview' },
@@ -148,7 +148,7 @@ test('Security: Regular tenant user is blocked (403) from all /api/superadmin/* 
         method: 'POST',
         path: '/api/superadmin/users',
         body: {
-          email: 'rogue@14.kz',
+          email: 'rogue@utel.cc',
           password: 'Password123!',
           name: 'Rogue',
           role: 'superadmin',
@@ -201,13 +201,13 @@ test('Security: Unauthenticated requests to protected endpoints return 401', asy
 test('Security: Cross-tenant IDOR blocked on state, audit export, equipment, snapshots, sessions, and billing checkout confirm', async () => {
   const srv = await startTestServer('wifimik-sec-idor-');
   try {
-    const tenantA = await srv.login('client@14.kz', 'Client14kz!');
-    const tenantB = await srv.login('astana@wifi.kz', 'Client14kz!');
+    const tenantA = await srv.login('client@utel.cc', 'ClientUtel!');
+    const tenantB = await srv.login('astana@wifi.kz', 'ClientUtel!');
 
     // 1. Tenant B trying to spoof X-Tenant-Id / ?tenantId= on /api/state
-    const stateSpoof = await srv.request('/api/state?tenantId=tenant-14kz-demo', {
+    const stateSpoof = await srv.request('/api/state?tenantId=tenant-utel-demo', {
       token: tenantB.token,
-      tenantId: 'tenant-14kz-demo',
+      tenantId: 'tenant-utel-demo',
     });
     assert.equal(stateSpoof.status, 200);
     assert.equal(stateSpoof.body.tenant.id, 'tenant-astana-plaza');
@@ -269,8 +269,8 @@ test('Security: Cross-tenant IDOR blocked on state, audit export, equipment, sna
 
     // 7. Tenant B audit export must not contain Tenant A phone/IIN
     const csvExport = await srv.requestRaw(
-      '/api/audit/export?format=csv&tenantId=tenant-14kz-demo',
-      { token: tenantB.token, tenantId: 'tenant-14kz-demo' }
+      '/api/audit/export?format=csv&tenantId=tenant-utel-demo',
+      { token: tenantB.token, tenantId: 'tenant-utel-demo' }
     );
     assert.equal(csvExport.status, 200);
     const csvText = csvExport.buffer.toString('utf-8');
@@ -284,7 +284,7 @@ test('Security: Cross-tenant IDOR blocked on state, audit export, equipment, sna
 test('Security: Freedom Pay webhook rejects missing or forged HMAC-SHA256 signature with 401', async () => {
   const srv = await startTestServer('wifimik-sec-fp-wh-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const initialBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -322,7 +322,7 @@ test('Security: Freedom Pay webhook rejects missing or forged HMAC-SHA256 signat
 test('Security: БЦК (BCC) webhook rejects missing or invalid HMAC-SHA256 signature with 401', async () => {
   const srv = await startTestServer('wifimik-sec-bcc-wh-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const initialBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -362,7 +362,7 @@ test('Security: БЦК (BCC) webhook rejects missing or invalid HMAC-SHA256 sign
 test('Security: Replaying an already-completed webhook MUST NOT double-credit tenant balance', async () => {
   const srv = await startTestServer('wifimik-sec-replay-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const initialBalance = client.tenant.balanceKzt;
 
     const checkout = await srv.request('/api/billing/checkout', {
@@ -404,7 +404,7 @@ test('Security: Replaying an already-completed webhook MUST NOT double-credit te
 test('Security: RouterOS .rsc command injection via device name and Walled Garden host is sanitized', async () => {
   const srv = await startTestServer('wifimik-sec-rsc-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     // Direct sanitizer check
     const sanitized = sanitizeRouterOsString('test"\n/user add name=hacker group=full; [put $x]');
@@ -482,7 +482,7 @@ test('Security: RouterOS .rsc command injection via device name and Walled Garde
 test('Security: RouterOS .rsc numeric VLAN/HotSpot fields cannot be abused for command injection via PUT /config', async () => {
   const srv = await startTestServer('wifimik-sec-rsc-num-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const res = await srv.request('/api/devices/dev-naberezhnaya-chr/config', {
       method: 'PUT',
       token: client.token,
@@ -519,8 +519,8 @@ test('Security: RouterOS .rsc numeric VLAN/HotSpot fields cannot be abused for c
 test('Security: Secret leakage check — API never returns plaintext passwordHash, device password, OpenRouter key, Telegram token, or gateway secrets', async () => {
   const srv = await startTestServer('wifimik-sec-secrets-');
   try {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const secretOpenRouter = 'sk-or-v1-SUPERSECRETKEY999988887777';
     const secretTelegram = '987654321:AAH_SUPER_SECRET_BOT_TOKEN_XYZ';
@@ -601,7 +601,7 @@ test('Security: Secret leakage check — API never returns plaintext passwordHas
 test('Security: Prototype pollution keys (__proto__, constructor, prototype) are stripped from request bodies', async () => {
   const srv = await startTestServer('wifimik-sec-proto-');
   try {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
     const res = await fetch(`${srv.baseUrl}/api/auth/me`, {
       method: 'PATCH',
       headers: {

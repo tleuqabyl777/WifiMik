@@ -32,8 +32,8 @@ export function AuthView({
 }: AuthViewProps) {
   const { lang, setLang, t, languages } = useI18n();
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [email, setEmail] = useState(initialMode === 'login' ? 'client@14.kz' : '');
-  const [password, setPassword] = useState(initialMode === 'login' ? 'Client14kz!' : '');
+  const [email, setEmail] = useState(initialMode === 'login' ? 'client@utel.cc' : '');
+  const [password, setPassword] = useState(initialMode === 'login' ? 'ClientUtel!' : '');
   const [fullName, setFullName] = useState('');
   const [orgName, setOrgName] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -141,7 +141,7 @@ export function AuthView({
             </div>
             <div>
               <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
-                14.kz · WifiMik SaaS
+                utel.cc · WifiMik SaaS
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 MikroTik Public Wi-Fi Cloud Control Plane
@@ -241,7 +241,7 @@ export function AuthView({
                   color: '#ffffff',
                 }}
               >
-                14.kz WifiMik Control Plane
+                utel.cc WifiMik Control Plane
               </h1>
               <p style={{ margin: 0, fontSize: 14, color: '#cbd5e1', lineHeight: 1.6 }}>
                 {t('auth.tagline')}
@@ -330,7 +330,7 @@ export function AuthView({
                 color: '#94a3b8',
               }}
             >
-              <span>ИП «14.kz» · Казахстан</span>
+              <span>utel.cc · Казахстан</span>
               <span className="mono">TLS 1.3 · SLA 99.9%</span>
             </div>
           </section>
@@ -570,12 +570,12 @@ export function AuthView({
                 type="button"
                 className="btn btn-dark"
                 disabled={submitting}
-                onClick={() => handleLogin('superadmin@14.kz', 'Admin14kz!')}
+                onClick={() => handleLogin('superadmin@utel.cc', 'AdminUtel!')}
                 style={{ width: '100%', justifyContent: 'space-between' }}
               >
                 <span>Войти как Суперадмин ({t('auth.demoSuperadmin')})</span>
                 <span className="mono" style={{ fontSize: 11, opacity: 0.8 }}>
-                  superadmin@14.kz
+                  superadmin@utel.cc
                 </span>
               </button>
 
@@ -583,12 +583,12 @@ export function AuthView({
                 type="button"
                 className="btn btn-secondary"
                 disabled={submitting}
-                onClick={() => handleLogin('client@14.kz', 'Client14kz!')}
+                onClick={() => handleLogin('client@utel.cc', 'ClientUtel!')}
                 style={{ width: '100%', justifyContent: 'space-between' }}
               >
-                <span>Войти как Клиент (14.kz Demo)</span>
+                <span>Войти как Клиент (utel.cc Demo)</span>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  client@14.kz
+                  client@utel.cc
                 </span>
               </button>
 
@@ -596,7 +596,7 @@ export function AuthView({
                 type="button"
                 className="btn btn-secondary"
                 disabled={submitting}
-                onClick={() => handleLogin('astana@wifi.kz', 'Client14kz!')}
+                onClick={() => handleLogin('astana@wifi.kz', 'ClientUtel!')}
                 style={{ width: '100%', justifyContent: 'space-between' }}
               >
                 <span>Войти как Клиент 2 (Astana Plaza)</span>

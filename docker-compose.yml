@@ -1,0 +1,18 @@
+services:
+  wifimik-utel:
+    build: .
+    container_name: wifimik-utel
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8105:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - WIFIMIK_JWT_SECRET=${WIFIMIK_JWT_SECRET:-utel-cc-prod-jwt-secret-change-me}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -129,7 +129,7 @@ const ACCESS_MODES: AccessModePreset[] = [
     id: 'free_sms',
     titleKey: 'wizard.modeFreeSms',
     desc: 'Классический бесплатный Wi-Fi с SMS-авторизацией по Приказу № 322/НҚ РК (25 ₸ / SMS).',
-    walledGardenHosts: ['14.kz', '*.14.kz'],
+    walledGardenHosts: ['utel.cc', '*.utel.cc'],
     badge: '322/НҚ',
   },
   {
@@ -216,7 +216,7 @@ export function OnboardingWizardView({
   // Quick device bind form
   const [newDevName, setNewDevName] = useState('');
   const [newDevHost, setNewDevHost] = useState('10.14.2.1');
-  const [newDevUser, setNewDevUser] = useState('admin-14kz');
+  const [newDevUser, setNewDevUser] = useState('admin-utel');
   const [newDevPass, setNewDevPass] = useState('');
   const [newDevMode, setNewDevMode] = useState<'demo' | 'live'>('demo');
   const [bindingDev, setBindingDev] = useState(false);
@@ -323,7 +323,7 @@ export function OnboardingWizardView({
     }
   };
 
-  const fallbackOneLiner = `/tool fetch url="https://${tenant.domain || 'panel.14.kz'}/provision/${scenario}.rsc" mode=https dst-path=14kz-setup.rsc; /import 14kz-setup.rsc`;
+  const fallbackOneLiner = `/tool fetch url="https://${tenant.domain || 'panel.utel.cc'}/provision/${scenario}.rsc" mode=https dst-path=utel-setup.rsc; /import utel-setup.rsc`;
   const terminalCommand = provision?.oneLiner || fallbackOneLiner;
 
   const handleCopyCommand = async () => {
@@ -376,7 +376,7 @@ export function OnboardingWizardView({
         username: newDevUser.trim() || 'admin',
         password: newDevPass,
         mode: newDevMode,
-        portalDomain: tenant.domain || 'wifi.14.kz',
+        portalDomain: tenant.domain || 'wifi.utel.cc',
         guestVlanId: activePreset.vlanId,
         mgmtVlanId: 10,
         egovOptionEnabled: egovEnabled,
@@ -1031,7 +1031,7 @@ export function OnboardingWizardView({
                   <span>Wi-Fi · {speedMbps}M</span>
                 </div>
                 <div className="phone-url-bar">
-                  https://{selectedDevice?.portalDomain || tenant.domain || 'wifi.14.kz'}
+                  https://{selectedDevice?.portalDomain || tenant.domain || 'wifi.utel.cc'}
                 </div>
                 <div className="phone-body">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

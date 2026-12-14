@@ -56,7 +56,7 @@ export function getEquipmentSmartHints(
       `Подключите камеры видеонаблюдения, кассы и POS-терминалы строго в служебный VLAN ${mVlan} (Management/Staff) — никогда не подключайте их в гостевой VLAN ${gVlan}.`,
       `На порту коммутатора для этого устройства укажите Access (Untagged) VLAN ${mVlan} без тегирования гостевого трафика.`,
       `Firewall на MikroTik автоматически блокирует любой трафик из гостевого VLAN ${gVlan} в VLAN ${mVlan}, защищая кассы и видеонаблюдение от гостей.`,
-      'При необходимости удалённого доступа к камерам используйте только WireGuard VPN (wg-14kz), а не проброс портов в интернет.',
+      'При необходимости удалённого доступа к камерам используйте только WireGuard VPN (wg-utel), а не проброс портов в интернет.',
     ];
   }
 
@@ -99,7 +99,7 @@ export function getEquipmentSmartHints(
         `На контроллере/точке Cisco или Aruba Instant создайте открытый WLAN/SSID и привяжите его к динамическому/статическому VLAN ${gVlan}.`,
         'Включите «Client Isolation» / «Deny inter-user bridging» на профиле WLAN для соблюдения L2-изоляции.',
         `На порту коммутатора настройте switchport mode trunk, native vlan ${mVlan}, allowed vlan add ${gVlan}.`,
-        'Убедитесь, что встроенный WebAuth / Captive Portal отключён — авторизация идёт через MikroTik + FreeRADIUS 14.kz.',
+        'Убедитесь, что встроенный WebAuth / Captive Portal отключён — авторизация идёт через MikroTik + FreeRADIUS utel.cc.',
       ];
 
     case 'poe_switch':
@@ -239,7 +239,7 @@ export async function pushConfigToMikroTik(
           headers,
           body: JSON.stringify({
             'dst-host': rule.dstHost,
-            comment: `14kz: ${rule.comment}`,
+            comment: `utel: ${rule.comment}`,
             action: 'allow',
           }),
           signal: AbortSignal.timeout(5000),
@@ -374,9 +374,9 @@ export function toSafeInt(val: unknown, fallback: number, min = 1, max = 65535):
 
 export function generateRouterOsBootstrapScript(device: MikroTikDevice): string {
   const { hotspot, vlan, walledGarden, blacklist, portal } = device.config;
-  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-14kz';
+  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-utel';
   const safeLocation = sanitizeRouterOsString(device.location, 100);
-  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.14.kz';
+  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.utel.cc';
   const safeWireguardIp = sanitizeRouterOsString(device.wireguardIp, 45) || '10.14.254.10';
   const safeGuestSubnet = sanitizeRouterOsString(vlan.guestSubnet, 45) || '10.100.0.0/21';
   const safeDhcpPool = sanitizeRouterOsString(vlan.dhcpPool, 64) || '10.100.0.20-10.100.7.250';
@@ -418,7 +418,7 @@ export function generateRouterOsBootstrapScript(device: MikroTikDevice): string 
   const wgRules = combinedWg
     .map(
       (r) =>
-        `/ip hotspot walled-garden add dst-host="${r.dstHost}" action=allow comment="14.kz: ${r.comment}"`
+        `/ip hotspot walled-garden add dst-host="${r.dstHost}" action=allow comment="utel.cc: ${r.comment}"`
     )
     .join('\n');
 
@@ -428,7 +428,7 @@ export function generateRouterOsBootstrapScript(device: MikroTikDevice): string 
       const domain = sanitizeRouterOsString(r.domain, 100);
       const category = sanitizeRouterOsString(r.category, 60);
       return domain
-        ? `/ip dns static add name="${domain}" address=0.0.0.0 comment="14.kz-block: ${category}"`
+        ? `/ip dns static add name="${domain}" address=0.0.0.0 comment="utel.cc-block: ${category}"`
         : '';
     })
     .filter(Boolean)
@@ -442,7 +442,7 @@ export function generateRouterOsBootstrapScript(device: MikroTikDevice): string 
         : '# Бесплатный доступ с обязательной идентификацией (Приказ № 322/НҚ РК)';
 
   return `# ===================================================================
-# ИП «14.kz» · Конфигурация MikroTik RouterOS v7 (Приказ № 322/НҚ РК)
+# utel.cc · Конфигурация MikroTik RouterOS v7 (Приказ № 322/НҚ РК)
 # Объект: ${safeName} (${safeLocation})
 # Архитектура: ${device.architecture === 'chr' ? 'Сервер с MikroTik CHR (несколько NIC)' : 'Аппаратный MikroTik'}
 # Режим доступа: ${ACCESS_MODE_LABELS[accessMode]} [${accessMode}]
@@ -452,10 +452,10 @@ ${accessModeNote}
 
 /system identity set name="${safeName}"
 
-# 1. Включение REST API поверх HTTPS и WireGuard для мониторинга 14.kz 24/7
+# 1. Включение REST API поверх HTTPS и WireGuard для мониторинга utel.cc 24/7
 /ip service set www-ssl disabled=no port=${safePort}
-/interface wireguard add name=wg-14kz listen-port=51820 comment="14.kz Monitoring & Mgmt VPN"
-/ip address add address=${safeWireguardIp}/24 interface=wg-14kz
+/interface wireguard add name=wg-utel listen-port=51820 comment="utel.cc Monitoring & Mgmt VPN"
+/ip address add address=${safeWireguardIp}/24 interface=wg-utel
 
 # 2. Изоляция VLAN (Гостевой VLAN ${safeGuestVlanId} / Служебный Mgmt VLAN ${safeMgmtVlanId})
 /interface vlan add name=vlan-guest-${safeGuestVlanId} vlan-id=${safeGuestVlanId} interface=bridge-trunk
@@ -465,11 +465,11 @@ ${accessModeNote}
 ${vlan.l2ClientIsolation ? '/interface bridge port set [find interface=vlan-guest-' + safeGuestVlanId + '] horizon=1 comment="L2 Client Isolation"' : '# L2 Client Isolation отключён'}
 
 # 3. Защита от доступа в служебную сеть (Firewall Isolation)
-/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} out-interface=vlan-mgmt-${safeMgmtVlanId} action=drop comment="14.kz: Isolate Guest from Mgmt"
-/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="14.kz: Block P2P/Torrents"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} out-interface=vlan-mgmt-${safeMgmtVlanId} action=drop comment="utel.cc: Isolate Guest from Mgmt"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${safeGuestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="utel.cc: Block P2P/Torrents"
 
 # 4. HotSpot + FreeRADIUS + CoA (Запрет автовхода по Приказу № 322/НҚ)
-/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
+/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="utel.cc FreeRADIUS"
 /radius incoming set accept=yes port=${safeCoaPort}
 /ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"
 /ip hotspot user profile set [find default=yes] rate-limit="${safeRateUp}M/${safeRateDown}M" session-timeout=${safeSessionMin}m idle-timeout=${safeIdleMin}m shared-users=${safeSharedUsers}
@@ -548,8 +548,8 @@ export function generateProvisionScript(
   accessModeOverride?: WifiAccessMode
 ): ProvisionScriptResponse {
   const preset = PROVISION_SCENARIO_PRESETS[scenario] ?? PROVISION_SCENARIO_PRESETS.cafe;
-  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-14kz';
-  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.14.kz';
+  const safeName = sanitizeRouterOsString(device.name, 80) || 'MikroTik-utel';
+  const safePortalDomain = sanitizeRouterOsString(device.portalDomain, 100) || 'wifi.utel.cc';
   const safeWireguardIp = sanitizeRouterOsString(device.wireguardIp, 45) || '10.14.254.10';
   const safeRadiusIp = sanitizeRouterOsString(device.config.vlan.radiusServerIp, 45) || '10.14.10.20';
 
@@ -572,12 +572,12 @@ export function generateProvisionScript(
   const extraWgLines = extraWgEntries
     .map(
       (entry) =>
-        `/ip hotspot walled-garden add dst-host="${entry.dstHost}" action=allow comment="14.kz: ${entry.comment}"`
+        `/ip hotspot walled-garden add dst-host="${entry.dstHost}" action=allow comment="utel.cc: ${entry.comment}"`
     )
     .join('\n');
 
   const rscScript = `# ===================================================================
-# ИП «14.kz» · Auto-Provisioning RouterOS v7 (Приказ № 322/НҚ РК)
+# utel.cc · Auto-Provisioning RouterOS v7 (Приказ № 322/НҚ РК)
 # Сценарий: ${preset.label} (${scenario})
 # Режим доступа: ${ACCESS_MODE_LABELS[accessMode]} [${accessMode}]
 # Устройство: ${safeName} (${safePortalDomain})
@@ -585,29 +585,29 @@ export function generateProvisionScript(
 
 /system identity set name="${safeName}"
 /ip service set www-ssl disabled=no port=${safePort}
-/interface wireguard add name=wg-14kz listen-port=51820 comment="14.kz SaaS Mgmt VPN"
-/ip address add address=${safeWireguardIp}/24 interface=wg-14kz
+/interface wireguard add name=wg-utel listen-port=51820 comment="utel.cc SaaS Mgmt VPN"
+/ip address add address=${safeWireguardIp}/24 interface=wg-utel
 
 # Гостевой VLAN ${preset.guestVlanId} + L2 Client Isolation
 /interface vlan add name=vlan-guest-${preset.guestVlanId} vlan-id=${preset.guestVlanId} interface=bridge-trunk
 /ip address add address=${guestGateway} interface=vlan-guest-${preset.guestVlanId}
 /ip pool add name=pool-guest-${preset.guestVlanId} ranges=${dhcpPool}
-/interface bridge port set [find interface=vlan-guest-${preset.guestVlanId}] horizon=1 comment="14.kz L2 Isolation"
+/interface bridge port set [find interface=vlan-guest-${preset.guestVlanId}] horizon=1 comment="utel.cc L2 Isolation"
 
 # Firewall: изоляция гостей от служебной сети и блокировка P2P
-/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} out-interface=vlan-mgmt-${mgmtVlanId} action=drop comment="14.kz: Isolate Guest"
-/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="14.kz: Block P2P"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} out-interface=vlan-mgmt-${mgmtVlanId} action=drop comment="utel.cc: Isolate Guest"
+/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} protocol=tcp dst-port=6881-6889 action=drop comment="utel.cc: Block P2P"
 
 # HotSpot + FreeRADIUS + CoA (запрет mac-cookie по Приказу № 322/НҚ)
-/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="14.kz FreeRADIUS"
+/radius add service=hotspot address=${safeRadiusIp} secret="CHANGE_ME_RADIUS_SECRET" timeout=3000ms comment="utel.cc FreeRADIUS"
 /radius incoming set accept=yes port=${safeCoaPort}
 /ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"
 /ip hotspot user profile set [find default=yes] rate-limit="${preset.rateLimitUpMbps}M/${preset.rateLimitDownMbps}M" session-timeout=${preset.sessionTimeoutMin}m idle-timeout=${preset.idleTimeoutMin}m shared-users=1
 
-# Walled Garden (портал + 14.kz + ${accessMode})
-/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="14.kz: Captive Portal"
-/ip hotspot walled-garden add dst-host="14.kz" action=allow comment="14.kz: Platform"
-${extraWgLines ? `${extraWgLines}\n` : ''}/log info "14.kz Auto-Provisioning (${scenario}/${accessMode}) applied on ${safeName} (${guestSubnet})"
+# Walled Garden (портал + utel.cc + ${accessMode})
+/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="utel.cc: Captive Portal"
+/ip hotspot walled-garden add dst-host="utel.cc" action=allow comment="utel.cc: Platform"
+${extraWgLines ? `${extraWgLines}\n` : ''}/log info "utel.cc Auto-Provisioning (${scenario}/${accessMode}) applied on ${safeName} (${guestSubnet})"
 `;
 
   const oneLiner = [
@@ -615,9 +615,9 @@ ${extraWgLines ? `${extraWgLines}\n` : ''}/log info "14.kz Auto-Provisioning (${
     `/ip service set www-ssl disabled=no port=${safePort}`,
     `/ip hotspot profile set [find default=yes] use-radius=yes login-by=http-chap,https dns-name="${safePortalDomain}"`,
     `/ip hotspot user profile set [find default=yes] rate-limit="${preset.rateLimitUpMbps}M/${preset.rateLimitDownMbps}M" session-timeout=${preset.sessionTimeoutMin}m idle-timeout=${preset.idleTimeoutMin}m shared-users=1`,
-    `/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="14.kz: Portal"`,
-    `/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} out-interface=vlan-mgmt-${mgmtVlanId} action=drop comment="14.kz: Isolate Guest"`,
-    `/log info "14.kz ${scenario} preset applied"`,
+    `/ip hotspot walled-garden add dst-host="${safePortalDomain}" action=allow comment="utel.cc: Portal"`,
+    `/ip firewall filter add chain=forward in-interface=vlan-guest-${preset.guestVlanId} out-interface=vlan-mgmt-${mgmtVlanId} action=drop comment="utel.cc: Isolate Guest"`,
+    `/log info "utel.cc ${scenario} preset applied"`,
   ].join('; ');
 
   return {

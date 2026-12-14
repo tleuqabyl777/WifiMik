@@ -719,7 +719,7 @@ export function SuperadminView({
                         <td>
                           {u.tenantId
                             ? tenantNameMap.get(u.tenantId) || u.tenantId
-                            : 'Платформа 14.kz'}
+                            : 'Платформа utel.cc'}
                         </td>
                         <td style={{ textTransform: 'uppercase', fontSize: 12 }}>{u.language}</td>
                         <td>

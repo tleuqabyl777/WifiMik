@@ -537,7 +537,7 @@ export function ConfigEditorView({
             <div className="toggle-row">
               <div>
                 <div className="toggle-title">Вход через eGov Mobile QR (Smart Bridge)</div>
-                <div className="toggle-sub">Доп. опция с фиксацией ИИН (по КП 14.kz)</div>
+                <div className="toggle-sub">Доп. опция с фиксацией ИИН (по КП utel.cc)</div>
               </div>
               <label className="switch">
                 <input

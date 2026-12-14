@@ -88,31 +88,31 @@ describe('Auth, Registration & Superadmin RBAC', () => {
   });
 
   it('POST /api/auth/login works for seeded Superadmin and Client, rejects wrong password with 401', async () => {
-    const superLogin = await srv.login('superadmin@14.kz', 'Admin14kz!');
+    const superLogin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
     assert.ok(superLogin.token);
     assert.equal(superLogin.user.role, 'superadmin');
     assert.equal(superLogin.user.tenantId, null);
 
-    const clientLogin = await srv.login('client@14.kz', 'Client14kz!');
+    const clientLogin = await srv.login('client@utel.cc', 'ClientUtel!');
     assert.ok(clientLogin.token);
     assert.equal(clientLogin.user.role, 'tenant_admin');
-    assert.equal(clientLogin.tenant.id, 'tenant-14kz-demo');
+    assert.equal(clientLogin.tenant.id, 'tenant-utel-demo');
 
     const badLogin = await srv.request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'client@14.kz', password: 'WrongPassword!' },
+      body: { email: 'client@utel.cc', password: 'WrongPassword!' },
     });
     assert.equal(badLogin.status, 401);
   });
 
   it('GET /api/auth/me returns user and tenant info, PATCH /api/auth/me updates profile', async () => {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const me = await srv.request('/api/auth/me', { token: client.token });
     assert.equal(me.status, 200);
-    assert.equal(me.body.user.email, 'client@14.kz');
+    assert.equal(me.body.user.email, 'client@utel.cc');
     assert.equal(me.body.user.passwordHash, undefined);
-    assert.equal(me.body.tenant.id, 'tenant-14kz-demo');
+    assert.equal(me.body.tenant.id, 'tenant-utel-demo');
 
     const updated = await srv.request('/api/auth/me', {
       method: 'PATCH',
@@ -125,7 +125,7 @@ describe('Auth, Registration & Superadmin RBAC', () => {
   });
 
   it('Regular tenant_admin receives 403 on all Superadmin endpoints', async () => {
-    const client = await srv.login('client@14.kz', 'Client14kz!');
+    const client = await srv.login('client@utel.cc', 'ClientUtel!');
 
     const r1 = await srv.request('/api/superadmin/overview', { token: client.token });
     assert.equal(r1.status, 403);
@@ -141,7 +141,7 @@ describe('Auth, Registration & Superadmin RBAC', () => {
       method: 'POST',
       token: client.token,
       body: {
-        email: 'hack@14.kz',
+        email: 'hack@utel.cc',
         password: 'Password123!',
         name: 'Hacker',
         role: 'superadmin',
@@ -158,7 +158,7 @@ describe('Auth, Registration & Superadmin RBAC', () => {
   });
 
   it('Superadmin accesses overview, creates users, suspends/activates tenant, adjusts balance, updates plan pricing', async () => {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
 
     // 1. Overview
     const overview = await srv.request('/api/superadmin/overview', { token: admin.token });
@@ -200,7 +200,7 @@ describe('Auth, Registration & Superadmin RBAC', () => {
 
     const blockedLogin = await srv.request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'astana@wifi.kz', password: 'Client14kz!' },
+      body: { email: 'astana@wifi.kz', password: 'ClientUtel!' },
     });
     assert.equal(blockedLogin.status, 403);
 
@@ -237,16 +237,16 @@ describe('Auth, Registration & Superadmin RBAC', () => {
   });
 
   it('Superadmin impersonates any tenant via X-Tenant-Id header', async () => {
-    const admin = await srv.login('superadmin@14.kz', 'Admin14kz!');
+    const admin = await srv.login('superadmin@utel.cc', 'AdminUtel!');
 
     const state1 = await srv.request('/api/state', {
       token: admin.token,
-      tenantId: 'tenant-14kz-demo',
+      tenantId: 'tenant-utel-demo',
     });
     assert.equal(state1.status, 200);
-    assert.equal(state1.body.tenant.id, 'tenant-14kz-demo');
+    assert.equal(state1.body.tenant.id, 'tenant-utel-demo');
     assert.ok(Array.isArray(state1.body.tenants));
-    assert.ok(state1.body.devices.every((d: any) => d.tenantId === 'tenant-14kz-demo'));
+    assert.ok(state1.body.devices.every((d: any) => d.tenantId === 'tenant-utel-demo'));
 
     const state2 = await srv.request('/api/state', {
       token: admin.token,

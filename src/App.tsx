@@ -279,7 +279,7 @@ export function App() {
             <Wifi size={20} strokeWidth={2.5} />
           </div>
           <div>
-            <div className="brand-title">14.kz · WifiMik</div>
+            <div className="brand-title">utel.cc · WifiMik</div>
             <div className="brand-sub">{state.tenant.name}</div>
           </div>
         </div>
@@ -405,7 +405,7 @@ export function App() {
               Приказ № 322/НҚ РК
             </div>
             <div className="compliance-box-desc">
-              ИП «14.kz» · SMS 25 ₸ / eGov QR · Хранение логов 1–2 года в РК
+              utel.cc · SMS 25 ₸ / eGov QR · Хранение логов 1–2 года в РК
             </div>
           </div>
         </div>

@@ -148,7 +148,7 @@ export function DevicesView({
     host: '10.14.2.1',
     port: 443,
     protocol: 'https' as 'https' | 'http',
-    username: 'admin-14kz',
+    username: 'admin-utel',
     password: '',
     mode: 'demo' as 'demo' | 'live',
     wireguardIp: '10.14.254.25',
@@ -550,7 +550,7 @@ export function DevicesView({
           <div className="card-header">
             <div>
               <h3 className="card-title">Вариант 1 · Аппаратный MikroTik + Сервер ПО</h3>
-              <p className="card-desc">400 000 ₸ / мес · пусконаладка 450 000 ₸ (по КП 14.kz)</p>
+              <p className="card-desc">400 000 ₸ / мес · пусконаладка 450 000 ₸ (по КП utel.cc)</p>
             </div>
             <Router size={18} color="#475569" />
           </div>

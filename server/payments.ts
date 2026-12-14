@@ -9,18 +9,18 @@ export function createDefaultPaymentGateways(): PaymentGatewayConfig {
   return {
     freedompay: {
       enabled: true,
-      merchantId: process.env.FREEDOMPAY_MERCHANT_ID || 'fp_14kz_demo_5501',
-      secretKey: process.env.FREEDOMPAY_SECRET_KEY || 'fp_secret_14kz_sandbox_2026',
+      merchantId: process.env.FREEDOMPAY_MERCHANT_ID || 'fp_utel_demo_5501',
+      secretKey: process.env.FREEDOMPAY_SECRET_KEY || 'fp_secret_utel_sandbox_2026',
       testMode: true,
-      callbackUrl: 'https://panel.14.kz/api/payments/webhook/freedompay',
+      callbackUrl: 'https://panel.utel.cc/api/payments/webhook/freedompay',
     },
     bcc: {
       enabled: true,
-      merchantId: process.env.BCC_MERCHANT_ID || 'bcc_14kz_merchant_7701',
+      merchantId: process.env.BCC_MERCHANT_ID || 'bcc_utel_merchant_7701',
       terminalId: process.env.BCC_TERMINAL_ID || '90014777',
-      secretKey: process.env.BCC_SECRET_KEY || 'bcc_secret_14kz_sandbox_2026',
+      secretKey: process.env.BCC_SECRET_KEY || 'bcc_secret_utel_sandbox_2026',
       testMode: true,
-      callbackUrl: 'https://panel.14.kz/api/payments/webhook/bcc',
+      callbackUrl: 'https://panel.utel.cc/api/payments/webhook/bcc',
     },
   };
 }
@@ -97,9 +97,9 @@ export function createCheckoutSession(params: {
     params.paymentId || `pay-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
   const createdAt = new Date().toISOString();
 
-  let secret = '14kz-internal-checkout-secret';
+  let secret = 'utel-internal-checkout-secret';
   let testMode = true;
-  let checkoutUrl = `https://checkout.14.kz/pay/${encodeURIComponent(paymentId)}?method=${encodeURIComponent(gateway)}&amount=${amountKzt}`;
+  let checkoutUrl = `https://checkout.utel.cc/pay/${encodeURIComponent(paymentId)}?method=${encodeURIComponent(gateway)}&amount=${amountKzt}`;
   let instructions: string[] = [];
 
   if (gateway === 'freedompay') {
@@ -136,16 +136,16 @@ export function createCheckoutSession(params: {
         : 'Баланс организации пополнится автоматически сразу после ответа платёжного шлюза БЦК.',
     ];
   } else if (gateway === 'kaspi') {
-    checkoutUrl = `https://pay.kaspi.kz/pay/14kz?order=${encodeURIComponent(invoiceNumber)}&amount=${amountKzt}`;
+    checkoutUrl = `https://pay.kaspi.kz/pay/utel?order=${encodeURIComponent(invoiceNumber)}&amount=${amountKzt}`;
     instructions = [
       'Отсканируйте QR-код в приложении Kaspi.kz или перейдите по ссылке оплаты.',
       `Счёт ${invoiceNumber} на сумму ${amountKzt.toLocaleString('ru-RU')} ₸ будет зачислен автоматически.`,
     ];
   } else if (gateway === 'invoice') {
-    checkoutUrl = `https://panel.14.kz/invoices/${encodeURIComponent(invoiceNumber)}.pdf`;
+    checkoutUrl = `https://panel.utel.cc/invoices/${encodeURIComponent(invoiceNumber)}.pdf`;
     instructions = [
       `Сформирован счёт на оплату ${invoiceNumber} для юридических лиц и ИП РК.`,
-      'После поступления средств на расчётный счёт ИП «14.kz» баланс пополняется автоматически.',
+      'После поступления средств на расчётный счёт utel.cc баланс пополняется автоматически.',
     ];
   } else {
     instructions = [

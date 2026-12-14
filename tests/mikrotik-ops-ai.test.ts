@@ -8,7 +8,7 @@ describe('MikroTik Operations, Snapshots, Audit Export, Alerts & OpenRouter AI',
 
   before(async () => {
     srv = await startTestServer('wifimik-ops-ai-');
-    const login = await srv.login('client@14.kz', 'Client14kz!');
+    const login = await srv.login('client@utel.cc', 'ClientUtel!');
     clientToken = login.token;
   });
 
@@ -276,7 +276,7 @@ describe('MikroTik Operations, Snapshots, Audit Export, Alerts & OpenRouter AI',
         telegramBotToken: '123456789:AABBCCDDEEFFGGHHIIJJKKLLMMNNOO',
         telegramChatId: '-1001999888777',
         webhookUrl: 'https://hooks.invalid.example/wifimik',
-        emailAlerts: 'noc@14.kz',
+        emailAlerts: 'noc@utel.cc',
         cpuThresholdPct: 82,
         lowBalanceThresholdKzt: 15000,
         notifyDeviceOffline: true,

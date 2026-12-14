@@ -86,7 +86,7 @@ export function createStarterDeviceForTenant(tenant: Tenant): MikroTikDevice {
     host: '10.14.99.1',
     port: 443,
     protocol: 'https',
-    username: 'admin-14kz',
+    username: 'admin-utel',
     password: '',
     mode: 'demo',
     wireguardIp: '10.14.254.50',
@@ -159,7 +159,7 @@ export function createStarterDeviceForTenant(tenant: Tenant): MikroTikDevice {
       },
       walledGarden: [
         { id: `wg-${shortId}-1`, dstHost: portalDomain, comment: 'Домен Captive Portal (TLS 1.3)', enabled: true },
-        { id: `wg-${shortId}-2`, dstHost: '14.kz', comment: 'Платформа 14.kz', enabled: true },
+        { id: `wg-${shortId}-2`, dstHost: 'utel.cc', comment: 'Платформа utel.cc', enabled: true },
       ],
       blacklist: [
         { id: `bl-${shortId}-1`, domain: 'rutracker.org', category: 'Торренты / P2P', comment: 'Защита канала', enabled: true },
@@ -234,9 +234,9 @@ function createSeedDatabase(): AppDatabase {
   ];
 
   const tenant1: Tenant = {
-    id: 'tenant-14kz-demo',
-    name: 'ИП «14.kz» Demo · Павлодар',
-    domain: '14.kz',
+    id: 'tenant-utel-demo',
+    name: 'utel.cc Demo · Павлодар',
+    domain: 'utel.cc',
     status: 'active',
     planId: 'business',
     balanceKzt: 250000,
@@ -244,8 +244,8 @@ function createSeedDatabase(): AppDatabase {
     alertSettings: {
       telegramBotToken: '',
       telegramChatId: '-100142098765',
-      webhookUrl: 'https://hooks.14.kz/noc-alerts',
-      emailAlerts: 'noc@14.kz',
+      webhookUrl: 'https://hooks.utel.cc/noc-alerts',
+      emailAlerts: 'noc@utel.cc',
       cpuThresholdPct: 85,
       lowBalanceThresholdKzt: 15000,
       notifyDeviceOffline: true,
@@ -324,9 +324,9 @@ function createSeedDatabase(): AppDatabase {
   const users: UserAccount[] = [
     {
       id: 'user-superadmin',
-      email: 'superadmin@14.kz',
-      name: 'Суперадмин ИП 14.kz',
-      passwordHash: hashPassword('Admin14kz!'),
+      email: 'superadmin@utel.cc',
+      name: 'Суперадмин utel.cc',
+      passwordHash: hashPassword('AdminUtel!'),
       role: 'superadmin',
       tenantId: null,
       status: 'active',
@@ -335,9 +335,9 @@ function createSeedDatabase(): AppDatabase {
     },
     {
       id: 'user-client-1',
-      email: 'client@14.kz',
-      name: 'Администратор 14.kz Demo',
-      passwordHash: hashPassword('Client14kz!'),
+      email: 'client@utel.cc',
+      name: 'Администратор utel.cc Demo',
+      passwordHash: hashPassword('ClientUtel!'),
       role: 'tenant_admin',
       tenantId: tenant1.id,
       status: 'active',
@@ -348,7 +348,7 @@ function createSeedDatabase(): AppDatabase {
       id: 'user-client-2',
       email: 'astana@wifi.kz',
       name: 'Администратор Astana Plaza',
-      passwordHash: hashPassword('Client14kz!'),
+      passwordHash: hashPassword('ClientUtel!'),
       role: 'tenant_admin',
       tenantId: tenant2.id,
       status: 'active',
@@ -367,7 +367,7 @@ function createSeedDatabase(): AppDatabase {
     host: '10.14.0.1',
     port: 443,
     protocol: 'https',
-    username: 'admin-14kz',
+    username: 'admin-utel',
     password: '',
     mode: 'demo',
     wireguardIp: '10.14.254.11',
@@ -450,7 +450,7 @@ function createSeedDatabase(): AppDatabase {
       walledGarden: [
         { id: 'wg-1', dstHost: 'wifi-naberezhnaya.kz', comment: 'Домен Captive Portal (TLS 1.3)', enabled: true },
         { id: 'wg-2', dstHost: '*.egov.kz', comment: 'Авторизация eGov Mobile QR / Smart Bridge', enabled: true },
-        { id: 'wg-3', dstHost: '14.kz', comment: 'Сервисы и статус ИП 14.kz', enabled: true },
+        { id: 'wg-3', dstHost: 'utel.cc', comment: 'Сервисы и статус utel.cc', enabled: true },
         { id: 'wg-4', dstHost: 'pavlodar.gov.kz', comment: 'Городская афиша и сервисы', enabled: true },
       ],
       blacklist: [
@@ -485,7 +485,7 @@ function createSeedDatabase(): AppDatabase {
     host: '10.14.1.1',
     port: 443,
     protocol: 'https',
-    username: 'admin-14kz',
+    username: 'admin-utel',
     password: '',
     mode: 'demo',
     wireguardIp: '10.14.254.12',
@@ -663,7 +663,7 @@ function createSeedDatabase(): AppDatabase {
       },
       walledGarden: [
         { id: 'wg-ast-1', dstHost: 'wifi.astana-plaza.kz', comment: 'Портал Astana Plaza', enabled: true },
-        { id: 'wg-ast-2', dstHost: '14.kz', comment: 'Сервисы 14.kz', enabled: true },
+        { id: 'wg-ast-2', dstHost: 'utel.cc', comment: 'Сервисы utel.cc', enabled: true },
       ],
       blacklist: [
         { id: 'bl-ast-1', domain: 'rutracker.org', category: 'Торренты / P2P', comment: 'Защита канала', enabled: true },
@@ -905,7 +905,7 @@ function createSeedDatabase(): AppDatabase {
       tenantId: tenant1.id,
       deviceId: device1.id,
       createdAt: '2026-12-10T09:00:00.000Z',
-      createdBy: 'client@14.kz',
+      createdBy: 'client@utel.cc',
       label: 'Базовая конфигурация (Приказ № 322/НҚ)',
       config: structuredClone(device1.config),
     },
